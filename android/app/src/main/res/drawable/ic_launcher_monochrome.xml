@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome icon for themed icons (Android 13+) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- 单色版本 - 用于主题图标 -->
+    <!-- 系统会自动为这个图层着色 -->
+    
+    <!-- 上方圆形 -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,30 m-8,0 a8,8 0 1,1 16,0 a8,8 0 1,1 -16,0"/>
+    
+    <!-- 下方卡片 -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M44,48 h20 v24 h-20 z"/>
+    
+    <!-- 洗手间图标 -->
+    <group
+        android:translateX="54"
+        android:translateY="60">
+        <!-- 柱子左 -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M-4,-6 h1.5 v12 h-1.5 z"/>
+        
+        <!-- 柱子右 -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M2.5,-6 h1.5 v12 h-1.5 z"/>
+        
+        <!-- 顶部横梁 -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M-4,-6 h8 v1.5 h-8 z"/>
+        
+        <!-- 门 -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M-2,-3 h4 v8 h-4 z"/>
+    </group>
+</vector>

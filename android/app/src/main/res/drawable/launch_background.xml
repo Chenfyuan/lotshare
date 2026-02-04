@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动屏幕 - 绿色背景 + 中心图标 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 绿色背景 -->
+    <item android:drawable="@color/splash_background" />
+
+    <!-- 中心图标 -->
+    <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@drawable/splash_icon" />
+    </item>
+</layer-list>

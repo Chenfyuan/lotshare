@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- 基于用户提供的图标设计 -->
+    <!-- 安全区域：中心 72dp x 72dp -->
+    
+    <!-- 上方圆形 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,30 m-8,0 a8,8 0 1,1 16,0 a8,8 0 1,1 -16,0"/>
+    
+    <!-- 下方白色卡片/标签 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,48 h20 v24 h-20 z"/>
+    
+    <!-- 洗手间图标 - WC 符号 -->
+    <group
+        android:translateX="54"
+        android:translateY="60">
+        <!-- 简化的建筑图标 -->
+        <!-- 柱子左 -->
+        <path
+            android:fillColor="#3D8B5F"
+            android:pathData="M-4,-6 h1.5 v12 h-1.5 z"/>
+        
+        <!-- 柱子右 -->
+        <path
+            android:fillColor="#3D8B5F"
+            android:pathData="M2.5,-6 h1.5 v12 h-1.5 z"/>
+        
+        <!-- 顶部横梁 -->
+        <path
+            android:fillColor="#3D8B5F"
+            android:pathData="M-4,-6 h8 v1.5 h-8 z"/>
+        
+        <!-- 门 -->
+        <path
+            android:fillColor="#3D8B5F"
+            android:pathData="M-2,-3 h4 v8 h-4 z"/>
+        
+        <!-- 门把手 -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M1,1 m-0.5,0 a0.5,0.5 0 1,1 1,0 a0.5,0.5 0 1,1 -1,0"/>
+    </group>
+</vector>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    
+    <!-- 基于用户提供的启动屏幕设计 -->
+    <!-- 白色圆角矩形背景 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20,0 L100,0 Q120,0 120,20 L120,100 Q120,120 100,120 L20,120 Q0,120 0,100 L0,20 Q0,0 20,0 Z"/>
+    
+    <!-- 上方绿色圆形 -->
+    <path
+        android:fillColor="#4A9D6F"
+        android:pathData="M60,30 m-12,0 a12,12 0 1,1 24,0 a12,12 0 1,1 -24,0"/>
+    
+    <!-- 下方白色卡片/标签 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,52 h30 v32 h-30 z"/>
+    
+    <!-- 洗手间建筑图标 -->
+    <group
+        android:translateX="60"
+        android:translateY="68">
+        <!-- 柱子左 -->
+        <path
+            android:fillColor="#4A9D6F"
+            android:pathData="M-6,-8 h2 v16 h-2 z"/>
+        
+        <!-- 柱子右 -->
+        <path
+            android:fillColor="#4A9D6F"
+            android:pathData="M4,-8 h2 v16 h-2 z"/>
+        
+        <!-- 顶部横梁 -->
+        <path
+            android:fillColor="#4A9D6F"
+            android:pathData="M-6,-8 h12 v2 h-12 z"/>
+        
+        <!-- 门 -->
+        <path
+            android:fillColor="#4A9D6F"
+            android:pathData="M-3,-4 h6 v10 h-6 z"/>
+        
+        <!-- 门把手 -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M1.5,1 m-0.8,0 a0.8,0.8 0 1,1 1.6,0 a0.8,0.8 0 1,1 -1.6,0"/>
+    </group>
+</vector>

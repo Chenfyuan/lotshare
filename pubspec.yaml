@@ -1,0 +1,38 @@
+name: lotshare
+description: A new Flutter project for lotshare application.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.2
+  flutter_baidu_mapapi_map: ^3.0.0
+  flutter_baidu_mapapi_base: ^3.0.0
+  image_picker: ^1.0.7
+  dynamic_color: ^1.7.0
+  shared_preferences: ^2.2.3
+  geolocator: ^12.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^2.0.0
+  change_app_package_name: ^1.5.0
+
+
+
+flutter:
+  uses-material-design: true
+  
+  # assets:
+  #   - images/
+  #   - icons/
+  
+  # fonts:
+  #   - family: CustomFont
+  #     fonts:
+  #       - asset: fonts/CustomFont-Regular.ttf
