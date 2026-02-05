@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,9 +9,19 @@ import 'pages/favorites_page.dart';
 import 'pages/profile_page.dart';
 import 'config/amap_config.dart';
 import 'package:amap_map/amap_map.dart';
+import 'package:fl_amap/fl_amap.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    await FlAMap().setAMapKey(
+      iosKey: AMapConfig.apiKeys.iosKey ?? '',
+      androidKey: AMapConfig.apiKeys.androidKey ?? '',
+    );
+  }
 
   final prefs = await SharedPreferences.getInstance();
   runApp(MyApp(prefs: prefs));

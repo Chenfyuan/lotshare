@@ -39,6 +39,10 @@ android {
     }
 }
 
+configurations.all {
+    exclude(group = "com.amap.api", module = "location")
+}
+
 flutter {
     source = "../.."
 }

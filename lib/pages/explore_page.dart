@@ -1,8 +1,10 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:amap_map/amap_map.dart';
 import 'package:x_amap_base/x_amap_base.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:fl_amap/fl_amap.dart' as fl;
+import 'package:permission_handler/permission_handler.dart';
 import 'review_page.dart';
 import '../models/models.dart';
 import '../services/services.dart';
@@ -19,6 +21,8 @@ class _ExplorePageState extends State<ExplorePage> {
   static const double _searchBarRadius = 28;
   String _selectedFilter = '免费';
   AMapController? _mapController;
+  final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
+  bool _locationInitialized = false;
   final LocationService _locationService = LocationService();
   List<Location> _locations = [];
   bool _isLoading = true;
@@ -26,16 +30,30 @@ class _ExplorePageState extends State<ExplorePage> {
   Location? _selectedLocation;
   LatLng? _userLocation;
   bool _isLocating = false;
+  LatLng? _lastKnownLocation;
+  DateTime? _lastLocationAt;
 
   // 默认位置（上海）
   static const double defaultLatitude = 31.230416;
   static const double defaultLongitude = 121.473701;
   static const double defaultZoom = 15.0;
 
+  bool get _isLocationPlatformSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   @override
   void initState() {
     super.initState();
     _loadLocations();
+    _bootstrapLocation();
+  }
+
+  @override
+  void dispose() {
+    _locationPlugin.dispose();
+    super.dispose();
   }
 
   Future<void> _loadLocations() async {
@@ -62,6 +80,10 @@ class _ExplorePageState extends State<ExplorePage> {
     });
   }
 
+  Future<void> _bootstrapLocation() async {
+    _requestCurrentLocation(showErrors: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -83,13 +105,6 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _buildMapView() {
     final filteredLocations = _applyFilter(_locations);
     final markers = <Marker>{
-      if (_userLocation != null)
-        Marker(
-          position: _userLocation!,
-          alpha: 1,
-          zIndex: 2,
-          icon: BitmapDescriptor.defaultMarker,
-        ),
       ...filteredLocations.map((location) {
         final isSelected = _selectedLocation?.id == location.id;
         return Marker(
@@ -110,6 +125,9 @@ class _ExplorePageState extends State<ExplorePage> {
     return AMapWidget(
       onMapCreated: (controller) {
         _mapController = controller;
+        if (_lastKnownLocation != null) {
+          _moveCameraTo(_lastKnownLocation!, animate: false);
+        }
       },
       initialCameraPosition: const CameraPosition(
         target: LatLng(defaultLatitude, defaultLongitude),
@@ -641,51 +659,50 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   void _moveToLocation(Location location) {
-    _mapController?.moveCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(location.latitude, location.longitude),
-        16,
-      ),
+    _moveCameraTo(
+      LatLng(location.latitude, location.longitude),
+      zoom: 16,
     );
   }
 
   Future<void> _moveToUserLocation() async {
+    if (_userLocation != null) {
+      _moveCameraTo(_userLocation!, zoom: 16);
+      return;
+    }
+    await _requestCurrentLocation(showErrors: true);
+  }
+
+  void _showToast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _requestCurrentLocation({required bool showErrors}) async {
+    if (_isLocating) return;
     setState(() {
       _isLocating = true;
     });
 
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _showToast('定位服务未开启');
+      if (_userLocation != null && _isLocationFresh()) {
+        _moveCameraTo(_userLocation!, zoom: 16);
         return;
       }
 
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied) {
-        _showToast('定位权限被拒绝');
-        return;
-      }
-      if (permission == LocationPermission.deniedForever) {
-        _showToast('定位权限被永久拒绝，请在系统设置中开启');
-        return;
-      }
+      final target = await _fetchAmapLocation(showErrors: showErrors);
+      if (target == null) return;
 
-      final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-      final target = LatLng(position.latitude, position.longitude);
       setState(() {
         _userLocation = target;
+        _lastKnownLocation = target;
+        _lastLocationAt = DateTime.now();
       });
-      _mapController?.moveCamera(
-        CameraUpdate.newLatLngZoom(target, 16),
-      );
+      _moveCameraTo(target, zoom: 16);
     } catch (_) {
-      _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast('定位失败，请稍后重试');
     } finally {
       if (mounted) {
         setState(() {
@@ -695,10 +712,90 @@ class _ExplorePageState extends State<ExplorePage> {
     }
   }
 
-  void _showToast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  Future<bool> _ensureLocationPermission({required bool showErrors}) async {
+    final serviceStatus = await Permission.location.serviceStatus;
+    if (!serviceStatus.isEnabled) {
+      if (showErrors) _showToast('定位服务未开启');
+      return false;
+    }
+
+    var status = await Permission.location.status;
+    if (status.isDenied || status.isRestricted) {
+      status = await Permission.location.request();
+    }
+    if (status.isPermanentlyDenied) {
+      if (showErrors) _showToast('定位权限被永久拒绝，请在系统设置中开启');
+      return false;
+    }
+    if (!status.isGranted) {
+      if (showErrors) _showToast('定位权限被拒绝');
+      return false;
+    }
+    return true;
   }
+
+  Future<bool> _ensureLocationReady({required bool showErrors}) async {
+    if (!_isLocationPlatformSupported) {
+      if (showErrors) _showToast('当前平台不支持定位');
+      return false;
+    }
+    final allowed = await _ensureLocationPermission(showErrors: showErrors);
+    if (!allowed) return false;
+    if (_locationInitialized) return true;
+    final ok = await _locationPlugin.initialize();
+    if (!ok && showErrors) {
+      _showToast('定位初始化失败');
+    }
+    _locationInitialized = ok;
+    return ok;
+  }
+
+  Future<LatLng?> _fetchAmapLocation({required bool showErrors}) async {
+    final ready = await _ensureLocationReady(showErrors: showErrors);
+    if (!ready) return null;
+
+    final loc = await _locationPlugin.getLocation();
+    if (loc == null) {
+      if (showErrors) _showToast('定位失败，请稍后重试');
+      return null;
+    }
+    final data = loc.toMapForPlatform();
+    final dynamic errorCode =
+        data['errorCode'] ?? data['error_code'] ?? data['code'];
+    final dynamic errorInfo =
+        data['errorInfo'] ?? data['error_info'] ?? data['info'];
+    if (errorCode is int && errorCode != 0) {
+      if (showErrors) {
+        final info = errorInfo is String ? errorInfo : null;
+        _showToast(
+          info != null && info.isNotEmpty ? info : '定位失败，请稍后重试',
+        );
+      }
+      return null;
+    }
+
+    final dynamic latValue = data['latitude'] ?? data['lat'];
+    final dynamic lngValue = data['longitude'] ?? data['lng'] ?? data['lon'];
+    final double? lat = (latValue is num) ? latValue.toDouble() : null;
+    final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
+    if (lat == null || lng == null) {
+      if (showErrors) _showToast('定位失败，请稍后重试');
+      return null;
+    }
+    return LatLng(lat, lng);
+  }
+
+  bool _isLocationFresh() {
+    final last = _lastLocationAt;
+    if (last == null) return false;
+    return DateTime.now().difference(last) < const Duration(seconds: 5);
+  }
+
+  void _moveCameraTo(LatLng target, {double? zoom, bool animate = true}) {
+    final update = zoom == null
+        ? CameraUpdate.newLatLng(target)
+        : CameraUpdate.newLatLngZoom(target, zoom);
+    _mapController?.moveCamera(update, animated: animate);
+  }
+
 }

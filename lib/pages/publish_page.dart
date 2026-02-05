@@ -1,8 +1,12 @@
-import 'dart:async';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:amap_map/amap_map.dart';
+import 'package:x_amap_base/x_amap_base.dart';
+import 'package:fl_amap/fl_amap.dart' as fl;
+import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
 
 class PublishPage extends StatefulWidget {
@@ -23,10 +27,30 @@ class _PublishPageState extends State<PublishPage> {
   String _currentAddress = '上海市黄浦区...';
   double? _currentLatitude;
   double? _currentLongitude;
+  AMapController? _mapController;
+  final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
+  bool _locationInitialized = false;
+  DateTime? _lastLocationAt;
+
+  static const double _defaultLatitude = 31.230416;
+  static const double _defaultLongitude = 121.473701;
+  static const double _defaultZoom = 16.0;
+
+  bool get _isLocationPlatformSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureLocationPermission(showErrors: false);
+  }
 
   @override
   void dispose() {
     _descriptionController.dispose();
+    _locationPlugin.dispose();
     super.dispose();
   }
 
@@ -348,15 +372,19 @@ class _PublishPageState extends State<PublishPage> {
                 borderRadius: BorderRadius.circular(12),
                 child: Stack(
                   children: [
-                    Container(
-                      color: colorScheme.primaryContainer,
-                      child: Center(
-                        child: Icon(
-                          Icons.map_outlined,
-                          size: 60,
-                          color: colorScheme.onPrimaryContainer,
-                        ),
+                    AMapWidget(
+                      onMapCreated: (controller) {
+                        _mapController = controller;
+                      },
+                      initialCameraPosition: const CameraPosition(
+                        target: LatLng(_defaultLatitude, _defaultLongitude),
+                        zoom: _defaultZoom,
                       ),
+                      gestureRecognizers: {
+                        Factory<OneSequenceGestureRecognizer>(
+                          () => EagerGestureRecognizer(),
+                        ),
+                      },
                     ),
                     if (_currentLatitude != null && _currentLongitude != null)
                       Center(
@@ -438,35 +466,16 @@ class _PublishPageState extends State<PublishPage> {
     });
 
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _showToast('定位服务未开启');
+      if (_currentLatitude != null &&
+          _currentLongitude != null &&
+          _isLocationFresh()) {
+        _moveCameraTo(LatLng(_currentLatitude!, _currentLongitude!), zoom: 16);
         return;
       }
 
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied) {
-        _showToast('定位权限被拒绝');
-        return;
-      }
-      if (permission == LocationPermission.deniedForever) {
-        _showToast('定位权限被永久拒绝，请在系统设置中开启');
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-
-      setState(() {
-        _currentLatitude = position.latitude;
-        _currentLongitude = position.longitude;
-        _currentAddress =
-            '纬度 ${position.latitude.toStringAsFixed(5)} · 经度 ${position.longitude.toStringAsFixed(5)}';
-      });
+      final target = await _fetchAmapLocation(showErrors: true);
+      if (target == null) return;
+      _moveCameraTo(target, zoom: 16);
     } catch (e) {
       _showToast('定位失败，请稍后重试');
     } finally {
@@ -483,6 +492,103 @@ class _PublishPageState extends State<PublishPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  Future<bool> _ensureLocationPermission({required bool showErrors}) async {
+    final serviceStatus = await Permission.location.serviceStatus;
+    if (!serviceStatus.isEnabled) {
+      if (showErrors) _showToast('定位服务未开启');
+      return false;
+    }
+
+    var status = await Permission.location.status;
+    if (status.isDenied || status.isRestricted) {
+      status = await Permission.location.request();
+    }
+    if (status.isPermanentlyDenied) {
+      if (showErrors) _showToast('定位权限被永久拒绝，请在系统设置中开启');
+      return false;
+    }
+    if (!status.isGranted) {
+      if (showErrors) _showToast('定位权限被拒绝');
+      return false;
+    }
+    return true;
+  }
+
+  Future<bool> _ensureLocationReady({required bool showErrors}) async {
+    if (!_isLocationPlatformSupported) {
+      if (showErrors) _showToast('当前平台不支持定位');
+      return false;
+    }
+    final allowed = await _ensureLocationPermission(showErrors: showErrors);
+    if (!allowed) return false;
+    if (_locationInitialized) return true;
+    final ok = await _locationPlugin.initialize();
+    if (!ok && showErrors) {
+      _showToast('定位初始化失败');
+    }
+    _locationInitialized = ok;
+    return ok;
+  }
+
+  Future<LatLng?> _fetchAmapLocation({required bool showErrors}) async {
+    final ready = await _ensureLocationReady(showErrors: showErrors);
+    if (!ready) return null;
+
+    final loc = await _locationPlugin.getLocation();
+    if (loc == null) {
+      if (showErrors) _showToast('定位失败，请稍后重试');
+      return null;
+    }
+    final data = loc.toMapForPlatform();
+    final dynamic errorCode =
+        data['errorCode'] ?? data['error_code'] ?? data['code'];
+    final dynamic errorInfo =
+        data['errorInfo'] ?? data['error_info'] ?? data['info'];
+    if (errorCode is int && errorCode != 0) {
+      if (showErrors) {
+        final info = errorInfo is String ? errorInfo : null;
+        _showToast(
+          info != null && info.isNotEmpty ? info : '定位失败，请稍后重试',
+        );
+      }
+      return null;
+    }
+
+    final dynamic latValue = data['latitude'] ?? data['lat'];
+    final dynamic lngValue = data['longitude'] ?? data['lng'] ?? data['lon'];
+    final double? lat = (latValue is num) ? latValue.toDouble() : null;
+    final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
+    if (lat == null || lng == null) {
+      if (showErrors) _showToast('定位失败，请稍后重试');
+      return null;
+    }
+
+    if (mounted) {
+      setState(() {
+        _currentLatitude = lat;
+        _currentLongitude = lng;
+        _currentAddress =
+            '纬度 ${lat.toStringAsFixed(5)} · 经度 ${lng.toStringAsFixed(5)}';
+        _lastLocationAt = DateTime.now();
+      });
+    }
+
+    return LatLng(lat, lng);
+  }
+
+  bool _isLocationFresh() {
+    final last = _lastLocationAt;
+    if (last == null) return false;
+    return DateTime.now().difference(last) < const Duration(seconds: 5);
+  }
+
+  void _moveCameraTo(LatLng target, {double? zoom}) {
+    final update = zoom == null
+        ? CameraUpdate.newLatLng(target)
+        : CameraUpdate.newLatLngZoom(target, zoom);
+    _mapController?.moveCamera(update, animated: true);
   }
 
 
