@@ -10,12 +10,12 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
-  flutter_baidu_mapapi_map: ^3.0.0
-  flutter_baidu_mapapi_base: ^3.0.0
+  amap_map: ^1.0.15
+  x_amap_base: ^1.0.3
+  geolocator: ^12.0.0
   image_picker: ^1.0.7
   dynamic_color: ^1.7.0
   shared_preferences: ^2.2.3
-  geolocator: ^12.0.0
 
 dev_dependencies:
   flutter_test:

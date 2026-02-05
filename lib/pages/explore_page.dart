@@ -1,13 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter_baidu_mapapi_base/flutter_baidu_mapapi_base.dart';
-import 'package:flutter_baidu_mapapi_map/flutter_baidu_mapapi_map.dart';
+import 'package:amap_map/amap_map.dart';
+import 'package:x_amap_base/x_amap_base.dart';
 import 'package:geolocator/geolocator.dart';
 import 'review_page.dart';
 import '../models/models.dart';
 import '../services/services.dart';
 import '../widgets/skeleton.dart';
-
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -19,19 +18,19 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   static const double _searchBarRadius = 28;
   String _selectedFilter = '免费';
-  BMFMapController? _mapController;
+  AMapController? _mapController;
   final LocationService _locationService = LocationService();
   List<Location> _locations = [];
   bool _isLoading = true;
   String? _errorMessage;
   Location? _selectedLocation;
-  BMFCoordinate? _userLocation;
+  LatLng? _userLocation;
   bool _isLocating = false;
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
+  // 默认位置（上海）
+  static const double defaultLatitude = 31.230416;
+  static const double defaultLongitude = 121.473701;
+  static const double defaultZoom = 15.0;
 
   @override
   void initState() {
@@ -46,8 +45,8 @@ class _ExplorePageState extends State<ExplorePage> {
     });
 
     final response = await _locationService.getNearbyLocations(
-      latitude: 31.2304,
-      longitude: 121.4737,
+      latitude: defaultLatitude,
+      longitude: defaultLongitude,
       radius: 5.0,
     );
 
@@ -61,13 +60,6 @@ class _ExplorePageState extends State<ExplorePage> {
         _errorMessage = response.message ?? '加载失败';
       }
     });
-
-    if (_locations.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _fitToLocations(_applyFilter(_locations));
-        _syncMarkers();
-      });
-    }
   }
 
   @override
@@ -89,19 +81,41 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _buildMapView() {
-    return BMFMapWidget(
-      onBMFMapCreated: (controller) {
+    final filteredLocations = _applyFilter(_locations);
+    final markers = <Marker>{
+      if (_userLocation != null)
+        Marker(
+          position: _userLocation!,
+          alpha: 1,
+          zIndex: 2,
+          icon: BitmapDescriptor.defaultMarker,
+        ),
+      ...filteredLocations.map((location) {
+        final isSelected = _selectedLocation?.id == location.id;
+        return Marker(
+          position: LatLng(location.latitude, location.longitude),
+          alpha: isSelected ? 1.0 : 0.85,
+          zIndex: isSelected ? 3 : 1,
+          icon: BitmapDescriptor.defaultMarker,
+          onTap: (String _) {
+            setState(() {
+              _selectedLocation = location;
+            });
+            _moveToLocation(location);
+          },
+        );
+      }),
+    };
+
+    return AMapWidget(
+      onMapCreated: (controller) {
         _mapController = controller;
-        _syncMarkers();
-       // _mapController?.setMapClickedMarkerCallback(_handleMarkerTap);
       },
-      mapOptions: BMFMapOptions(
-        center:  BMFCoordinate(31.2304, 121.4737),
-        zoomLevel: 15,
-        zoomEnabled: true,
-        scrollEnabled: true,
-        rotateEnabled: true,
+      initialCameraPosition: const CameraPosition(
+        target: LatLng(defaultLatitude, defaultLongitude),
+        zoom: defaultZoom,
       ),
+      markers: markers,
     );
   }
 
@@ -204,8 +218,6 @@ class _ExplorePageState extends State<ExplorePage> {
           final filtered = _applyFilter(_locations);
           _selectedLocation = filtered.isNotEmpty ? filtered.first : null;
         });
-        _fitToLocations(_applyFilter(_locations));
-        _syncMarkers();
       },
       showCheckmark: false,
       selectedColor: colorScheme.secondaryContainer,
@@ -311,29 +323,33 @@ class _ExplorePageState extends State<ExplorePage> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                if (_isLoading)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        SkeletonLine(width: 160, height: 16),
-                        SizedBox(height: 8),
-                        SkeletonLine(width: 120),
-                        SizedBox(height: 16),
-                        SkeletonLine(width: 200),
-                        SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(child: SkeletonBox(height: 44, borderRadius: 12)),
-                            SizedBox(width: 12),
-                            Expanded(child: SkeletonBox(height: 44, borderRadius: 12)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  )
-                else if (_errorMessage != null)
+                        if (_isLoading)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                SkeletonLine(width: 160, height: 16),
+                                SizedBox(height: 8),
+                                SkeletonLine(width: 120),
+                                SizedBox(height: 16),
+                                SkeletonLine(width: 200),
+                                SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                        child: SkeletonBox(
+                                            height: 44, borderRadius: 12)),
+                                    SizedBox(width: 12),
+                                    Expanded(
+                                        child: SkeletonBox(
+                                            height: 44, borderRadius: 12)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_errorMessage != null)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Column(
@@ -625,51 +641,12 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   void _moveToLocation(Location location) {
-    _mapController?.setCenterCoordinate(
-      BMFCoordinate(location.latitude, location.longitude),
-      true,
+    _mapController?.moveCamera(
+      CameraUpdate.newLatLngZoom(
+        LatLng(location.latitude, location.longitude),
+        16,
+      ),
     );
-    _mapController?.setZoomTo(16);
-  }
-
-  void _fitToLocations(List<Location> locations) {
-    if (locations.isEmpty) return;
-    if (locations.length == 1) {
-      _moveToLocation(locations.first);
-      return;
-    }
-    double? minLat;
-    double? maxLat;
-    double? minLng;
-    double? maxLng;
-    for (final location in locations) {
-      minLat = minLat == null
-          ? location.latitude
-          : minLat < location.latitude
-              ? minLat
-              : location.latitude;
-      maxLat = maxLat == null
-          ? location.latitude
-          : maxLat > location.latitude
-              ? maxLat
-              : location.latitude;
-      minLng = minLng == null
-          ? location.longitude
-          : minLng < location.longitude
-              ? minLng
-              : location.longitude;
-      maxLng = maxLng == null
-          ? location.longitude
-          : maxLng > location.longitude
-              ? maxLng
-              : location.longitude;
-    }
-    final center = BMFCoordinate(
-      (minLat! + maxLat!) / 2,
-      (minLng! + maxLng!) / 2,
-    );
-    _mapController?.setCenterCoordinate(center, true);
-    _mapController?.setZoomTo(14);
   }
 
   Future<void> _moveToUserLocation() async {
@@ -700,13 +677,13 @@ class _ExplorePageState extends State<ExplorePage> {
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
       );
-      final target = BMFCoordinate(position.latitude, position.longitude);
+      final target = LatLng(position.latitude, position.longitude);
       setState(() {
         _userLocation = target;
       });
-      _syncMarkers();
-      _mapController?.setCenterCoordinate(target, true);
-      _mapController?.setZoomTo(16);
+      _mapController?.moveCamera(
+        CameraUpdate.newLatLngZoom(target, 16),
+      );
     } catch (_) {
       _showToast('定位失败，请稍后重试');
     } finally {
@@ -723,36 +700,5 @@ class _ExplorePageState extends State<ExplorePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
-  }
-
-  void _syncMarkers() {
-    if (_mapController == null) return;
-    final markers = <BMFMarker>[];
-    if (_userLocation != null) {
-      markers.add(BMFMarker(
-        position: _userLocation!,
-        identifier: 'user',
-      ));
-    }
-    for (final location in _applyFilter(_locations)) {
-      markers.add(BMFMarker(
-        position: BMFCoordinate(location.latitude, location.longitude),
-        identifier: location.id,
-      ));
-    }
-    _mapController?.cleanAllMarkers();
-    _mapController?.addMarkers(markers);
-  }
-
-  void _handleMarkerTap(String? markerId) {
-    if (markerId == null || markerId == 'user') return;
-    final location = _locations.firstWhere(
-      (item) => item.id == markerId,
-      orElse: () => _selectedLocation ?? _locations.first,
-    );
-    setState(() {
-      _selectedLocation = location;
-    });
-    _moveToLocation(location);
   }
 }

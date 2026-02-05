@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
-import 'dart:io';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_baidu_mapapi_base/flutter_baidu_mapapi_base.dart';
 import 'pages/explore_page.dart';
 import 'pages/list_page.dart';
 import 'pages/publish_page.dart';
 import 'pages/favorites_page.dart';
 import 'pages/profile_page.dart';
-import 'config/baidu_map_config.dart';
+import 'config/amap_config.dart';
+import 'package:amap_map/amap_map.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   final prefs = await SharedPreferences.getInstance();
   runApp(MyApp(prefs: prefs));
 }
@@ -27,6 +27,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final AppThemeController _themeController;
+  bool _amapInitialized = false;
 
   @override
   void initState() {
@@ -52,14 +53,10 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    BMFMapSDK.setAgreePrivacy(true);
-    if (Platform.isIOS) {
-      BMFMapSDK.setApiKeyAndCoordType(
-        BaiduMapConfig.iosKey,
-        BMF_COORD_TYPE.BD09LL,
-      );
-    } else {
-      BMFMapSDK.setCoordType(BMF_COORD_TYPE.BD09LL);
+    if (!_amapInitialized) {
+      AMapInitializer.updatePrivacyAgree(AMapConfig.privacyStatement);
+      AMapInitializer.init(context, apiKey: AMapConfig.apiKeys);
+      _amapInitialized = true;
     }
     return AppThemeScope(
       controller: _themeController,

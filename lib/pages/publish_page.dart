@@ -3,8 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter_baidu_mapapi_base/flutter_baidu_mapapi_base.dart';
-import 'package:flutter_baidu_mapapi_map/flutter_baidu_mapapi_map.dart';
 import 'dart:io';
 
 class PublishPage extends StatefulWidget {
@@ -25,8 +23,6 @@ class _PublishPageState extends State<PublishPage> {
   String _currentAddress = '上海市黄浦区...';
   double? _currentLatitude;
   double? _currentLongitude;
-  BMFMapController? _mapController;
-  BMFCoordinate? _previewCoordinate;
 
   @override
   void dispose() {
@@ -350,45 +346,28 @@ class _PublishPageState extends State<PublishPage> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: _currentLatitude == null || _currentLongitude == null
-                    ? Stack(
-                        children: [
-                          Container(
-                            color: colorScheme.primaryContainer,
-                            child: Center(
-                              child: Icon(
-                                Icons.map_outlined,
-                                size: 60,
-                                color: colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                          Center(
-                            child: Icon(
-                              Icons.location_on,
-                              size: 50,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      )
-                    : BMFMapWidget(
-                        onBMFMapCreated: (controller) {
-                          _mapController = controller;
-                          _syncPreviewMarker();
-                        },
-                        mapOptions: BMFMapOptions(
-                          center: _previewCoordinate ??
-                              BMFCoordinate(
-                                _currentLatitude!,
-                                _currentLongitude!,
-                              ),
-                          zoomLevel: 16,
-                          zoomEnabled: true,
-                          scrollEnabled: true,
-                          rotateEnabled: true,
+                child: Stack(
+                  children: [
+                    Container(
+                      color: colorScheme.primaryContainer,
+                      child: Center(
+                        child: Icon(
+                          Icons.map_outlined,
+                          size: 60,
+                          color: colorScheme.onPrimaryContainer,
                         ),
                       ),
+                    ),
+                    if (_currentLatitude != null && _currentLongitude != null)
+                      Center(
+                        child: Icon(
+                          Icons.location_on,
+                          size: 50,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -478,40 +457,18 @@ class _PublishPageState extends State<PublishPage> {
         return;
       }
 
-      Position? position;
-      try {
-        position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 8),
-        );
-      } on TimeoutException {
-        position = await Geolocator.getLastKnownPosition();
-      }
-
-      final safePosition = position;
-      if (safePosition == null) {
-        _showToast('定位超时，请稍后重试');
-        return;
-      }
-      _previewCoordinate = BMFCoordinate(
-        safePosition.latitude,
-        safePosition.longitude,
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
       );
-      _mapController?.setCenterCoordinate(_previewCoordinate!, true);
-      _mapController?.setZoomTo(16);
-      _syncPreviewMarker();
+
       setState(() {
-        _currentLatitude = safePosition.latitude;
-        _currentLongitude = safePosition.longitude;
+        _currentLatitude = position.latitude;
+        _currentLongitude = position.longitude;
         _currentAddress =
-            '纬度 ${safePosition.latitude.toStringAsFixed(5)} · 经度 ${safePosition.longitude.toStringAsFixed(5)}';
+            '纬度 ${position.latitude.toStringAsFixed(5)} · 经度 ${position.longitude.toStringAsFixed(5)}';
       });
-    } on PermissionDeniedException {
-      _showToast('定位权限被拒绝');
-    } on LocationServiceDisabledException {
-      _showToast('定位服务未开启');
     } catch (e) {
-      _showToast('定位失败：${e.runtimeType}');
+      _showToast('定位失败，请稍后重试');
     } finally {
       if (mounted) {
         setState(() {
@@ -528,18 +485,6 @@ class _PublishPageState extends State<PublishPage> {
     );
   }
 
-  void _syncPreviewMarker() {
-    if (_mapController == null) return;
-    final coord = _previewCoordinate;
-    if (coord == null) return;
-    _mapController?.cleanAllMarkers();
-    _mapController?.addMarkers([
-      BMFMarker(
-        position: coord,
-        identifier: 'preview',
-      ),
-    ]);
-  }
 
   Widget _buildFacilitiesSection() {
     return Column(

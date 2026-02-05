@@ -57,5 +57,7 @@
 	<string>需要获取您的位置以显示附近的洗手间</string>
 	<key>io.flutter.embedded_views_preview</key>
 	<true/>
+	<key>amap_api_key</key>
+	<string>bfe7b4431bda65887520e3924f9f3270</string>
 </dict>
 </plist>
