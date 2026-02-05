@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'about_page.dart';
 import '../main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/glass_widgets.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -33,10 +34,12 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     setState(() {
       _prefs = prefs;
-      _notificationsEnabled = prefs.getBool(_notificationsKey) ?? _notificationsEnabled;
+      _notificationsEnabled =
+          prefs.getBool(_notificationsKey) ?? _notificationsEnabled;
       final lastClear = prefs.getInt(_lastCacheClearAtKey);
-      _lastCacheClearAt =
-          lastClear == null ? _lastCacheClearAt : DateTime.fromMillisecondsSinceEpoch(lastClear);
+      _lastCacheClearAt = lastClear == null
+          ? _lastCacheClearAt
+          : DateTime.fromMillisecondsSinceEpoch(lastClear);
     });
   }
 
@@ -44,12 +47,18 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final themeController = AppThemeScope.of(context);
+    final useGlass = themeController.useGlassEffect;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('设置'),
-        centerTitle: false,
-      ),
+      appBar: useGlass
+          ? const GlassAppBar(
+              title: Text('设置'),
+              centerTitle: true,
+            )
+          : AppBar(
+              title: const Text('设置'),
+              centerTitle: true,
+            ),
       body: SafeArea(
         child: Column(
           children: [
@@ -152,6 +161,22 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                   ),
                   _SettingsTile(
+                    icon: Icons.blur_on_outlined,
+                    title: '磨砂玻璃',
+                    subtitle: '顶部/底部栏显示玻璃效果',
+                    trailing: Switch(
+                      value: themeController.useGlassEffect,
+                      onChanged: (value) {
+                        themeController.setUseGlassEffect(value);
+                      },
+                    ),
+                    onTap: () {
+                      themeController.setUseGlassEffect(
+                        !themeController.useGlassEffect,
+                      );
+                    },
+                  ),
+                  _SettingsTile(
                     icon: Icons.text_fields,
                     title: '字体大小',
                     subtitle: themeController.textScale == 1.0
@@ -175,7 +200,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
                     ),
                   ),
-
                   const SizedBox(height: 8),
                   _SectionHeader(title: '通知'),
                   _SettingsTile(
@@ -260,14 +284,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => const AboutPage()),
+                        MaterialPageRoute(
+                            builder: (context) => const AboutPage()),
                       );
                     },
                   ),
                 ],
               ),
             ),
-           // _FooterBadge(),
+            // _FooterBadge(),
           ],
         ),
       ),

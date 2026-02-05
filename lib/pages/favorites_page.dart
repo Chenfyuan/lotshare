@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../main.dart';
+import '../widgets/glass_widgets.dart';
 import '../models/models.dart';
 import '../services/services.dart';
 import 'review_page.dart';
@@ -46,12 +48,18 @@ class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: AppBar(
-        title: const Text('我的收藏'),
-        centerTitle: true,
-      ),
+      appBar: useGlass
+          ? const GlassAppBar(
+              title: Text('我的收藏'),
+              centerTitle: true,
+            )
+          : AppBar(
+              title: const Text('我的收藏'),
+              centerTitle: true,
+            ),
       body: _buildBody(),
     );
   }

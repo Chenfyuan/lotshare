@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -126,20 +127,24 @@ class AppThemeController extends ChangeNotifier {
     _themeMode = ThemeMode.values[modeIndex.clamp(0, ThemeMode.values.length - 1)];
     _useDynamicColor = _prefs.getBool(_useDynamicColorKey) ?? true;
     _textScale = _prefs.getDouble(_textScaleKey) ?? 1.0;
+    _useGlassEffect = _prefs.getBool(_useGlassEffectKey) ?? false;
   }
 
   static const String _themeModeKey = 'settings_theme_mode';
   static const String _useDynamicColorKey = 'settings_use_dynamic_color';
   static const String _textScaleKey = 'settings_text_scale';
+  static const String _useGlassEffectKey = 'settings_use_glass_effect';
 
   final SharedPreferences _prefs;
   ThemeMode _themeMode = ThemeMode.system;
   bool _useDynamicColor = true;
   double _textScale = 1.0;
+  bool _useGlassEffect = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get useDynamicColor => _useDynamicColor;
   double get textScale => _textScale;
+  bool get useGlassEffect => _useGlassEffect;
 
   void setThemeMode(ThemeMode mode) {
     if (_themeMode == mode) return;
@@ -159,6 +164,13 @@ class AppThemeController extends ChangeNotifier {
     if (_textScale == value) return;
     _textScale = value;
     _prefs.setDouble(_textScaleKey, value);
+    notifyListeners();
+  }
+
+  void setUseGlassEffect(bool value) {
+    if (_useGlassEffect == value) return;
+    _useGlassEffect = value;
+    _prefs.setBool(_useGlassEffectKey, value);
     notifyListeners();
   }
 }
@@ -219,61 +231,103 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final themeController = AppThemeScope.of(context);
+    final useGlass = themeController.useGlassEffect;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final glassBodyPadding = useGlass ? (74.0 + 10.0 + bottomInset) : 0.0;
     return Scaffold(
-      body: _pages[_currentIndex],
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          height: 74,
-          indicatorColor: colorScheme.secondaryContainer,
-          indicatorShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          labelTextStyle: MaterialStateProperty.resolveWith((states) {
-            final isSelected = states.contains(MaterialState.selected);
-            return TextStyle(
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-              color: isSelected
-                  ? colorScheme.onSecondaryContainer
-                  : colorScheme.onSurfaceVariant,
-            );
-          }),
+      extendBody: useGlass,
+      body: AnimatedPadding(
+        duration: _navAnimDuration,
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(bottom: glassBodyPadding),
+        child: _pages[_currentIndex],
+      ),
+      bottomNavigationBar: _buildBottomNavBar(colorScheme, useGlass),
+    );
+  }
+
+  Widget _buildBottomNavBar(ColorScheme colorScheme, bool useGlass) {
+    final bar = NavigationBarTheme(
+      data: NavigationBarThemeData(
+        height: 74,
+        indicatorColor: colorScheme.secondaryContainer,
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: _onItemTapped,
-          destinations: [
-            _buildDestination(
-              Icons.explore_outlined,
-              Icons.explore,
-              '探索',
-              0,
+        labelTextStyle: MaterialStateProperty.resolveWith((states) {
+          final isSelected = states.contains(MaterialState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
+      ),
+      child: NavigationBar(
+        selectedIndex: _currentIndex,
+        backgroundColor: Colors.transparent,
+        onDestinationSelected: _onItemTapped,
+        destinations: [
+          _buildDestination(
+            Icons.explore_outlined,
+            Icons.explore,
+            '探索',
+            0,
+          ),
+          _buildDestination(
+            Icons.list_outlined,
+            Icons.list,
+            '列表',
+            1,
+          ),
+          _buildDestination(
+            Icons.add_circle_outline,
+            Icons.add_circle,
+            '发布',
+            2,
+          ),
+          _buildDestination(
+            Icons.favorite_outline,
+            Icons.favorite,
+            '收藏',
+            3,
+          ),
+          _buildDestination(
+            Icons.person_outline,
+            Icons.person,
+            '我的',
+            4,
+          ),
+        ],
+      ),
+    );
+
+    if (!useGlass) {
+      return bar;
+    }
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Container(
+              decoration: BoxDecoration(
+                color: colorScheme.surface.withOpacity(0.75),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withOpacity(0.5),
+                ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: bar,
             ),
-            _buildDestination(
-              Icons.list_outlined,
-              Icons.list,
-              '列表',
-              1,
-            ),
-            _buildDestination(
-              Icons.add_circle_outline,
-              Icons.add_circle,
-              '发布',
-              2,
-            ),
-            _buildDestination(
-              Icons.favorite_outline,
-              Icons.favorite,
-              '收藏',
-              3,
-            ),
-            _buildDestination(
-              Icons.person_outline,
-              Icons.person,
-              '我的',
-              4,
-            ),
-          ],
+          ),
         ),
       ),
     );

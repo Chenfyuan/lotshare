@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../main.dart';
+import '../widgets/glass_widgets.dart';
 import '../models/models.dart';
 import '../services/services.dart';
 import '../widgets/skeleton.dart';
 import 'review_page.dart';
+import '../utils/map_launcher.dart';
 
 class ListPage extends StatefulWidget {
   const ListPage({super.key});
@@ -51,21 +54,18 @@ class _ListPageState extends State<ListPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: AppBar(
-        title: const Text('洗手间列表'),
-        centerTitle: true,
-        // actions: [
-        //   Padding(
-        //     padding: const EdgeInsets.only(right: 12),
-        //     child: CircleAvatar(
-        //       backgroundColor: Colors.cyan.shade200,
-        //       child: const Icon(Icons.person, color: Colors.white),
-        //     ),
-        //   ),
-        // ],
-      ),
+      appBar: useGlass
+          ? const GlassAppBar(
+              title: Text('洗手间列表'),
+              centerTitle: true,
+            )
+          : AppBar(
+              title: const Text('洗手间列表'),
+              centerTitle: true,
+            ),
       body: Column(
         children: [
           Container(
@@ -141,167 +141,210 @@ class _ListPageState extends State<ListPage> {
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: colorScheme.outlineVariant),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => ReviewPage(
-                placeName: location.name,
-                locationId: location.id,
-              ),
-            ),
-          );
-        },
-        child: Row(
+      child: Row(
         children: [
-          Container(
-            width: 120,
-            height: 140,
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  colorScheme.primaryContainer,
-                  colorScheme.primary.withOpacity(0.9),
+          Expanded(
+            child: InkWell(
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(16),
+              ),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ReviewPage(
+                      placeName: location.name,
+                      locationId: location.id,
+                    ),
+                  ),
+                );
+              },
+              child: Row(
+                children: [
+                  Container(
+                    width: 120,
+                    height: 140,
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          const BorderRadius.horizontal(left: Radius.circular(16)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          colorScheme.primaryContainer,
+                          colorScheme.primary.withOpacity(0.9),
+                        ],
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.wc,
+                      size: 50,
+                      color: colorScheme.onPrimaryContainer.withOpacity(0.8),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  location.name,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (location.isRecommended)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.tertiaryContainer,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '推荐',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: colorScheme.onTertiaryContainer,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(Icons.star,
+                                  color: colorScheme.tertiary, size: 16),
+                              const SizedBox(width: 4),
+                              Text(
+                                location.rating.toString(),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '(${location.reviewCount})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            location.address,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 4,
+                                  children:
+                                      location.facilities.take(3).map((facility) {
+                                    return Icon(
+                                      _getFacilityIcon(facility),
+                                      size: 16,
+                                      color: colorScheme.primary,
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                              if (location.distance != null)
+                                Text(
+                                  location.distance!,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (location.status != null) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.circle,
+                                  size: 8,
+                                  color: location.status == '开放中'
+                                      ? colorScheme.primary
+                                      : colorScheme.outline,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  location.status!,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            child: Icon(
-              Icons.wc,
-              size: 50,
-              color: colorScheme.onPrimaryContainer.withOpacity(0.8),
-            ),
           ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
+          Container(
+            width: 56,
+            height: 140,
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceVariant,
+              borderRadius:
+                  const BorderRadius.horizontal(right: Radius.circular(16)),
+            ),
+            child: InkWell(
+              onTap: () {
+                _openSystemNavigation(location);
+              },
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          location.name,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onSurface,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (location.isRecommended)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: colorScheme.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '推荐',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: colorScheme.onTertiaryContainer,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                    ],
+                  Icon(
+                    Icons.navigation,
+                    color: colorScheme.primary,
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(Icons.star, color: colorScheme.tertiary, size: 16),
-                      const SizedBox(width: 4),
-                      Text(
-                        location.rating.toString(),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '(${location.reviewCount})',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
                   Text(
-                    location.address,
+                    '导航',
                     style: TextStyle(
                       fontSize: 12,
-                      color: colorScheme.onSurfaceVariant,
+                      color: colorScheme.primary,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 4,
-                          children: location.facilities.take(3).map((facility) {
-                            return Icon(
-                              _getFacilityIcon(facility),
-                              size: 16,
-                              color: colorScheme.primary,
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                      if (location.distance != null)
-                        Text(
-                          location.distance!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (location.status != null) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          size: 8,
-                          color: location.status == '开放中'
-                              ? colorScheme.primary
-                              : colorScheme.outline,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          location.status!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
           ),
         ],
-        ),
       ),
     );
   }
@@ -362,6 +405,15 @@ class _ListPageState extends State<ListPage> {
       default:
         return Icons.check_circle;
     }
+  }
+
+  Future<void> _openSystemNavigation(Location location) async {
+    await MapLauncher.openNavigation(
+      context,
+      lat: location.latitude,
+      lng: location.longitude,
+      label: location.name,
+    );
   }
 
 

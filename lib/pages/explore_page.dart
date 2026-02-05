@@ -5,11 +5,12 @@ import 'package:amap_map/amap_map.dart';
 import 'package:x_amap_base/x_amap_base.dart';
 import 'package:fl_amap/fl_amap.dart' as fl;
 import 'package:permission_handler/permission_handler.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../main.dart';
 import 'review_page.dart';
 import '../models/models.dart';
 import '../services/services.dart';
 import '../widgets/skeleton.dart';
+import '../utils/map_launcher.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -19,21 +20,27 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage> {
+  // 视觉参数（搜索栏圆角、底部面板初始高度）
   static const double _searchBarRadius = 28;
   static const double _sheetInitialSize = 0.28;
+  // 当前筛选条件
   String _selectedFilter = '免费';
+  // 地图与定位相关
   AMapController? _mapController;
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
   bool _locationInitialized = false;
+  // 数据服务与状态
   final LocationService _locationService = LocationService();
   List<Location> _locations = [];
   bool _isLoading = true;
   String? _errorMessage;
   Location? _selectedLocation;
+  // 用户定位状态
   LatLng? _userLocation;
   bool _isLocating = false;
   LatLng? _lastKnownLocation;
   DateTime? _lastLocationAt;
+  // 底部面板当前展开比例
   final ValueNotifier<double> _sheetExtent =
       ValueNotifier<double>(_sheetInitialSize);
 
@@ -50,18 +57,21 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    // 初始化：加载列表数据 + 尝试定位
     _loadLocations();
     _bootstrapLocation();
   }
 
   @override
   void dispose() {
+    // 释放资源
     _locationPlugin.dispose();
     _sheetExtent.dispose();
     super.dispose();
   }
 
   Future<void> _loadLocations() async {
+    // 拉取附近洗手间数据（当前使用默认坐标）
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -86,6 +96,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<void> _bootstrapLocation() async {
+    // 启动时尝试获取定位并移动相机
     _requestCurrentLocation(showErrors: false);
   }
 
@@ -95,24 +106,33 @@ class _ExplorePageState extends State<ExplorePage> {
     final filteredLocations = _applyFilter(_locations);
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: Stack(
-        children: [
-          _buildMapView(),
-          _buildTopBar(),
-          _buildFilterChips(),
-          _buildMyLocationButton(),
-          _buildBottomSheet(filteredLocations),
-          _buildAmapAttribution(),
-        ],
+      // 页面结构：地图 + 顶部搜索 + 标签 + 定位按钮 + 底部面板
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final bodyHeight = constraints.maxHeight;
+          return Stack(
+            children: [
+              _buildMapView(),
+              _buildTopBar(),
+              _buildFilterChips(),
+              _buildMyLocationButton(bodyHeight),
+              _buildBottomSheet(filteredLocations),
+              _buildAmapAttribution(bodyHeight),
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildMapView() {
+    // 地图主体 + 标记渲染
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenHeight = MediaQuery.of(context).size.height;
     final logoBottomMargin =
         (screenHeight * _sheetInitialSize + 12).clamp(80.0, 260.0).round();
     final filteredLocations = _applyFilter(_locations);
+    // 根据列表生成 Marker
     final markers = <Marker>{
       ...filteredLocations.map((location) {
         final isSelected = _selectedLocation?.id == location.id;
@@ -141,6 +161,7 @@ class _ExplorePageState extends State<ExplorePage> {
       logoPosition: LogoPosition.BOTTOM_LEFT,
       logoLeftMargin: 12,
       logoBottomMargin: logoBottomMargin,
+      mapType: isDark ? MapType.night : MapType.normal,
       initialCameraPosition: const CameraPosition(
         target: LatLng(defaultLatitude, defaultLongitude),
         zoom: defaultZoom,
@@ -150,6 +171,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _buildTopBar() {
+    // 顶部搜索栏（SearchAnchor + SearchBar）
     final colorScheme = Theme.of(context).colorScheme;
     return Positioned(
       top: MediaQuery.of(context).padding.top + 8,
@@ -216,6 +238,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _buildFilterChips() {
+    // 顶部筛选标签
     return Positioned(
       top: MediaQuery.of(context).padding.top + 80,
       left: 16,
@@ -264,34 +287,44 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Widget _buildMyLocationButton() {
+  Widget _buildMyLocationButton(double bodyHeight) {
+    // 定位按钮：随上滑面板移动，保持固定间距
     final colorScheme = Theme.of(context).colorScheme;
-    return Positioned(
-      bottom: 380,
-      right: 16,
-      child: FloatingActionButton.small(
-        heroTag: 'map_location',
-        backgroundColor: colorScheme.surfaceContainerHighest,
-        foregroundColor: colorScheme.primary,
-        elevation: 1,
-        onPressed: _isLocating ? null : _moveToUserLocation,
-        child: _isLocating
-            ? SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colorScheme.primary,
-                ),
-              )
-            : const Icon(Icons.my_location),
-      ),
+    return ValueListenableBuilder<double>(
+      valueListenable: _sheetExtent,
+      builder: (context, extent, _) {
+        final bottom =
+            (bodyHeight * extent + 10).clamp(12.0, bodyHeight - 120.0);
+        return Positioned(
+          bottom: bottom,
+          right: 16,
+          child: FloatingActionButton.small(
+            heroTag: 'map_location',
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            foregroundColor: colorScheme.primary,
+            elevation: 1,
+            onPressed: _isLocating ? null : _moveToUserLocation,
+            child: _isLocating
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colorScheme.primary,
+                    ),
+                  )
+                : const Icon(Icons.my_location),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildBottomSheet(List<Location> filteredLocations) {
+    // 底部上滑面板：详情 + 操作 + 推荐列表
     final colorScheme = Theme.of(context).colorScheme;
     final selected = _selectedLocation;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Positioned.fill(
       child: NotificationListener<DraggableScrollableNotification>(
         onNotification: (notification) {
@@ -306,22 +339,21 @@ class _ExplorePageState extends State<ExplorePage> {
         minChildSize: 0.18,
         maxChildSize: 0.7,
         builder: (context, scrollController) {
-          return ClipRRect(
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(_searchBarRadius),
+          // 面板样式（磨砂 / 普通）
+          final sheetDecoration = BoxDecoration(
+            color: useGlass
+                ? colorScheme.surface.withOpacity(0.6)
+                : colorScheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: colorScheme.outlineVariant.withOpacity(0.45),
               ),
-              child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface.withOpacity(0.6),
-                      border: Border(
-                        top: BorderSide(
-                            color:
-                                colorScheme.outlineVariant.withOpacity(0.45)),
-                      ),
-                    ),
-                child: ListView(
+            ),
+          );
+
+          final content = DecoratedBox(
+            decoration: sheetDecoration,
+            child: ListView(
                   controller: scrollController,
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
@@ -329,7 +361,7 @@ class _ExplorePageState extends State<ExplorePage> {
                         Center(
                           child: Container(
                             width: 44,
-                            height: 5,
+                            height: 10,
                             decoration: BoxDecoration(
                               color:
                                   colorScheme.onSurfaceVariant.withOpacity(0.4),
@@ -361,6 +393,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        _buildSheetDivider(context),
                         if (_isLoading)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -408,264 +441,342 @@ class _ExplorePageState extends State<ExplorePage> {
                             child: Center(child: Text('暂无可用洗手间')),
                           )
                         else
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
+                          _buildSheetCard(
+                            context,
+                            useGlass,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 80,
-                                  height: 80,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        colorScheme.primaryContainer,
-                                        colorScheme.primary,
-                                      ],
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.wc,
-                                      size: 40,
-                                      color: colorScheme.onPrimaryContainer
-                                          .withOpacity(0.8),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                      16, 16, 16, 12),
+                                  child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              selected.name,
-                                              style: const TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Row(
-                                            children: [
-                                              Icon(Icons.star,
-                                                  size: 18,
-                                                  color: colorScheme.tertiary),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                selected.rating
-                                                    .toStringAsFixed(1),
-                                                style: const TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
+                                      Container(
+                                        width: 80,
+                                        height: 80,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              colorScheme.primaryContainer,
+                                              colorScheme.primary,
                                             ],
                                           ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${selected.openingHours ?? '公共'} · ${selected.distance ?? ''}',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.wc,
+                                            size: 40,
+                                            color: colorScheme.onPrimaryContainer
+                                                .withOpacity(0.8),
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 8),
-                                      if (selected.status != null)
-                                        Row(
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: colorScheme
-                                                    .secondaryContainer,
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    Icons.circle,
-                                                    size: 8,
-                                                    color: colorScheme
-                                                        .onSecondaryContainer,
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    selected.status!,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: colorScheme
-                                                          .onSecondaryContainer,
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.spaceBetween,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    selected.name,
+                                                    style: const TextStyle(
+                                                      fontSize: 18,
                                                       fontWeight:
-                                                          FontWeight.w500,
+                                                          FontWeight.bold,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Row(
+                                                  children: [
+                                                    Icon(Icons.star,
+                                                        size: 18,
+                                                        color: colorScheme
+                                                            .tertiary),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      selected.rating
+                                                          .toStringAsFixed(1),
+                                                      style: const TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${selected.openingHours ?? '公共'} · ${selected.distance ?? ''}',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            if (selected.status != null)
+                                              Row(
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: colorScheme
+                                                          .secondaryContainer,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              4),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons.circle,
+                                                          size: 8,
+                                                          color: colorScheme
+                                                              .onSecondaryContainer,
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 4),
+                                                        Text(
+                                                          selected.status!,
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: colorScheme
+                                                                .onSecondaryContainer,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ],
                                               ),
-                                            ),
                                           ],
                                         ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                _buildSheetDivider(
+                                  context,
+                                  horizontal: 16,
+                                  vertical: 0,
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                      16, 12, 16, 16),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: ElevatedButton.icon(
+                                          onPressed: selected == null
+                                              ? null
+                                              : () => _openSystemNavigation(
+                                                  selected),
+                                          icon: const Icon(Icons.navigation,
+                                              size: 20),
+                                          label: const Text('开始导航'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                colorScheme.primary,
+                                            foregroundColor:
+                                                colorScheme.onPrimary,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 16),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            elevation: 0,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: OutlinedButton.icon(
+                                          onPressed: () {},
+                                          icon: Icon(
+                                            Icons.bookmark_border,
+                                            color: colorScheme.onSurface,
+                                            size: 18,
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 16),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            side: BorderSide(
+                                                color: colorScheme.outline),
+                                          ),
+                                          label: Text(
+                                            '收藏',
+                                            style: TextStyle(
+                                                color:
+                                                    colorScheme.onSurface),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: FilledButton.tonalIcon(
+                                          onPressed: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) => ReviewPage(
+                                                  placeName: selected.name,
+                                                  locationId: selected.id,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            Icons.rate_review_outlined,
+                                            size: 18,
+                                          ),
+                                          style: FilledButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 16),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          label: const Text('评价'),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        const SizedBox(height: 20),
-                        if (selected != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  flex: 2,
-                                  child: ElevatedButton.icon(
-                                    onPressed: selected == null
-                                        ? null
-                                        : () => _openSystemNavigation(selected),
-                                    icon:
-                                        const Icon(Icons.navigation, size: 20),
-                                    label: const Text('开始导航'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: colorScheme.primary,
-                                      foregroundColor: colorScheme.onPrimary,
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 16),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      elevation: 0,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {},
-                                    icon: Icon(
-                                      Icons.bookmark_border,
-                                      color: colorScheme.onSurface,
-                                      size: 18,
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 16),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      side: BorderSide(
-                                          color: colorScheme.outline),
-                                    ),
-                                    label: Text(
-                                      '收藏',
-                                      style: TextStyle(
-                                          color: colorScheme.onSurface),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: FilledButton.tonalIcon(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => ReviewPage(
-                                            placeName: selected.name,
-                                            locationId: selected.id,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.rate_review_outlined,
-                                      size: 18,
-                                    ),
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 16),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    label: const Text('评价'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         const SizedBox(height: 24),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            '附近推荐',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
-                            ),
+                        _buildSheetCard(
+                          context,
+                          useGlass,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    16, 16, 16, 8),
+                                child: Text(
+                                  '附近推荐',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                              _buildSheetDivider(
+                                context,
+                                horizontal: 16,
+                                vertical: 0,
+                              ),
+                              ...filteredLocations.asMap().entries.map((entry) {
+                                final location = entry.value;
+                                final isLast = entry.key ==
+                                    filteredLocations.length - 1;
+                                return Column(
+                                  children: [
+                                    ListTile(
+                                      leading: CircleAvatar(
+                                        backgroundColor:
+                                            colorScheme.primaryContainer,
+                                        child: Icon(Icons.wc,
+                                            color: colorScheme
+                                                .onPrimaryContainer),
+                                      ),
+                                      title: Text(location.name),
+                                      subtitle: Text(location.address),
+                                      trailing: Text(
+                                        location.distance ?? '',
+                                        style: TextStyle(
+                                            color:
+                                                colorScheme.onSurfaceVariant),
+                                      ),
+                                      onTap: () {
+                                        setState(() {
+                                          _selectedLocation = location;
+                                        });
+                                        _moveToLocation(location);
+                                      },
+                                    ),
+                                    if (!isLast)
+                                      _buildSheetDivider(
+                                        context,
+                                        vertical: 0,
+                                        horizontal: 72,
+                                      ),
+                                  ],
+                                );
+                              }),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        ...filteredLocations.map((location) {
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: colorScheme.primaryContainer,
-                              child: Icon(Icons.wc,
-                                  color: colorScheme.onPrimaryContainer),
-                            ),
-                            title: Text(location.name),
-                            subtitle: Text(location.address),
-                            trailing: Text(
-                              location.distance ?? '',
-                              style: TextStyle(
-                                  color: colorScheme.onSurfaceVariant),
-                            ),
-                            onTap: () {
-                              setState(() {
-                                _selectedLocation = location;
-                              });
-                              _moveToLocation(location);
-                            },
-                          );
-                        }),
                         const SizedBox(height: 24),
                       ],
                     ),
-                  )));
+          );
+
+          final sheetChild = useGlass
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                  child: content,
+                )
+              : content;
+
+          return ClipRRect(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(_searchBarRadius),
+            ),
+            child: sheetChild,
+          );
         },
       ),
     ),
     );
   }
 
-  Widget _buildAmapAttribution() {
+  Widget _buildAmapAttribution(double bodyHeight) {
+    // 高德地图版权标注（避免被面板遮挡）
     final colorScheme = Theme.of(context).colorScheme;
-    final screenHeight = MediaQuery.of(context).size.height;
     return ValueListenableBuilder<double>(
       valueListenable: _sheetExtent,
       builder: (context, extent, _) {
         final bottom =
-            (screenHeight * extent + 8).clamp(12.0, screenHeight - 60.0);
+            (bodyHeight * extent + 10).clamp(12.0, bodyHeight - 60.0);
         return Positioned(
           left: 12,
           bottom: bottom,
@@ -698,6 +809,51 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  Widget _buildSheetDivider(
+    BuildContext context, {
+    double horizontal = 20,
+    double vertical = 12,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontal,
+        vertical: vertical,
+      ),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: colorScheme.outlineVariant.withOpacity(0.55),
+      ),
+    );
+  }
+
+  Widget _buildSheetCard(
+    BuildContext context,
+    bool useGlass, {
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 16),
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final cardColor = useGlass
+        ? colorScheme.surface.withOpacity(0.6)
+        : colorScheme.surfaceContainerHighest;
+    return Padding(
+      padding: padding,
+      child: Card(
+        elevation: 0,
+        color: cardColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withOpacity(0.6),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+
   List<Location> _applyFilter(List<Location> locations) {
     switch (_selectedFilter) {
       case '免费':
@@ -722,6 +878,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   void _moveToLocation(Location location) {
+    // 点击列表时移动相机到指定地点
     _moveCameraTo(
       LatLng(location.latitude, location.longitude),
       zoom: 16,
@@ -729,6 +886,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<void> _moveToUserLocation() async {
+    // 定位按钮：优先用缓存位置
     if (_userLocation != null) {
       _moveCameraTo(_userLocation!, zoom: 16);
       return;
@@ -744,32 +902,16 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<void> _openSystemNavigation(Location location) async {
-    final lat = location.latitude;
-    final lng = location.longitude;
-    final label = Uri.encodeComponent(location.name);
-
-    final uriCandidates = <Uri>[
-      Uri.parse('geo:$lat,$lng?q=$lat,$lng($label)'),
-      Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=d'),
-      Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
-      ),
-    ];
-
-    for (final uri in uriCandidates) {
-      if (await canLaunchUrl(uri)) {
-        final launched = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        if (launched) return;
-      }
-    }
-
-    _showToast('无法打开系统地图');
+    await MapLauncher.openNavigation(
+      context,
+      lat: location.latitude,
+      lng: location.longitude,
+      label: location.name,
+    );
   }
 
   Future<void> _requestCurrentLocation({required bool showErrors}) async {
+    // 发起定位请求并更新地图
     if (_isLocating) return;
     setState(() {
       _isLocating = true;
@@ -802,6 +944,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
+    // 权限检查与申请
     final serviceStatus = await Permission.location.serviceStatus;
     if (!serviceStatus.isEnabled) {
       if (showErrors) _showToast('定位服务未开启');
@@ -824,6 +967,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<bool> _ensureLocationReady({required bool showErrors}) async {
+    // 定位插件初始化（仅执行一次）
     if (!_isLocationPlatformSupported) {
       if (showErrors) _showToast('当前平台不支持定位');
       return false;
@@ -840,6 +984,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<LatLng?> _fetchAmapLocation({required bool showErrors}) async {
+    // 获取高德定位并解析数据
     final ready = await _ensureLocationReady(showErrors: showErrors);
     if (!ready) return null;
 
@@ -875,12 +1020,14 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   bool _isLocationFresh() {
+    // 定位缓存是否仍可用
     final last = _lastLocationAt;
     if (last == null) return false;
     return DateTime.now().difference(last) < const Duration(seconds: 5);
   }
 
   void _moveCameraTo(LatLng target, {double? zoom, bool animate = true}) {
+    // 统一封装地图相机移动
     final update = zoom == null
         ? CameraUpdate.newLatLng(target)
         : CameraUpdate.newLatLngZoom(target, zoom);

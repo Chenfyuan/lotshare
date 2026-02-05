@@ -8,6 +8,8 @@ import 'package:x_amap_base/x_amap_base.dart';
 import 'package:fl_amap/fl_amap.dart' as fl;
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
+import '../main.dart';
+import '../widgets/m3_rating_bar.dart';
 
 class PublishPage extends StatefulWidget {
   const PublishPage({super.key});
@@ -17,14 +19,26 @@ class PublishPage extends StatefulWidget {
 }
 
 class _PublishPageState extends State<PublishPage> {
+  static const List<_FacilityOption> _facilityOptions = [
+    _FacilityOption('有纸巾', Icons.description_outlined),
+    _FacilityOption('有热水', Icons.water_drop_outlined),
+    _FacilityOption('母婴室', Icons.child_care_outlined),
+    _FacilityOption('免费', Icons.money_off_outlined),
+  ];
+
   final List<String> _selectedFacilities = ['有纸巾', '有热水'];
-  int _rating = 0;
+  double _rating = 0;
   final List<XFile> _selectedImages = [];
   final ImagePicker _picker = ImagePicker();
   final int _maxImages = 5;
   final TextEditingController _descriptionController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final FocusNode _descriptionFocusNode = FocusNode();
+  final GlobalKey _descriptionKey = GlobalKey();
+  final GlobalKey _submitKey = GlobalKey();
+  bool _selectAllPressed = false;
   bool _isLocating = false;
-  String _currentAddress = '上海市黄浦区...';
+  String _currentAddress = '上海市';
   double? _currentLatitude;
   double? _currentLongitude;
   AMapController? _mapController;
@@ -45,76 +59,150 @@ class _PublishPageState extends State<PublishPage> {
   void initState() {
     super.initState();
     _ensureLocationPermission(showErrors: false);
+    _descriptionFocusNode.addListener(_handleDescriptionFocus);
+    // 打开发布页后自动获取当前位置（默认静默）
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _getCurrentLocation(showErrors: false);
+      }
+    });
   }
 
   @override
   void dispose() {
     _descriptionController.dispose();
+    _descriptionFocusNode.removeListener(_handleDescriptionFocus);
+    _descriptionFocusNode.dispose();
+    _scrollController.dispose();
     _locationPlugin.dispose();
     super.dispose();
+  }
+
+  void _handleDescriptionFocus() {
+    if (!_descriptionFocusNode.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      // 等键盘弹出后再滚动到提交按钮附近
+      await Future.delayed(const Duration(milliseconds: 140));
+      if (!mounted) return;
+      final targetContext = _submitKey.currentContext;
+      if (targetContext == null) return;
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: 1.0,
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+    final body = _buildBody(context, colorScheme, useGlass);
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: Colors.transparent,
       body: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: Container(
-            height: MediaQuery.of(context).size.height,
-            decoration: BoxDecoration(
-              color: colorScheme.surface.withOpacity(0.55),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(
-                top:
-                    BorderSide(color: colorScheme.outlineVariant.withOpacity(0.4)),
-              ),
-            ),
-            child: Column(
-              children: [
-                AppBar(
-                  elevation: 0,
-                  backgroundColor: colorScheme.surface.withOpacity(0.7),
-                  title: const Text('发布新地点'),
-                  centerTitle: true,
-                  leading: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
-                  ),
+        child: useGlass
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                child: body,
+              )
+            : body,
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool useGlass,
+  ) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Container(
+      decoration: BoxDecoration(
+        color: useGlass
+            ? colorScheme.surface.withOpacity(0.55)
+            : colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: useGlass
+            ? Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withOpacity(0.4),
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildPhotoSection(),
-                          const SizedBox(height: 32),
-                          _buildLocationSection(),
-                          const SizedBox(height: 32),
-                          _buildFacilitiesSection(),
-                          const SizedBox(height: 32),
-                          _buildRatingSection(),
-                          const SizedBox(height: 32),
-                          _buildDescriptionSection(),
-                          const SizedBox(height: 40),
-                          _buildSubmitButton(),
-                          const SizedBox(height: 40),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              )
+            : null,
+      ),
+      child: Column(
+        children: [
+          AppBar(
+            elevation: 0,
+            backgroundColor: useGlass
+                ? colorScheme.surface.withOpacity(0.7)
+                : colorScheme.surface,
+            title: const Text('发布新地点'),
+            centerTitle: true,
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context),
             ),
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.only(bottom: 24 + bottomInset),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildPhotoSection(),
+                    _buildSectionDivider(context),
+                    _buildLocationSection(),
+                    _buildSectionDivider(context),
+                    _buildFacilitiesSection(),
+                    _buildSectionDivider(context),
+                    _buildRatingSection(),
+                    _buildSectionDivider(context),
+                    _buildDescriptionSection(),
+                    const SizedBox(height: 40),
+                      KeyedSubtree(
+                        key: _submitKey,
+                        child: _buildSubmitButton(),
+                      ),
+                    const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildSectionDivider(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: colorScheme.outlineVariant.withOpacity(0.6),
+      ),
+    );
+  }
+
+  Widget _buildInnerDivider(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: colorScheme.outlineVariant.withOpacity(0.55),
     );
   }
 
@@ -143,7 +231,9 @@ class _PublishPageState extends State<PublishPage> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        _buildInnerDivider(context),
+        const SizedBox(height: 12),
         SizedBox(
           height: 120,
           child: ListView(
@@ -339,98 +429,102 @@ class _PublishPageState extends State<PublishPage> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 16),
-        Builder(
-          builder: (context) {
-            final colorScheme = Theme.of(context).colorScheme;
-            return Container(
-              height: 160,
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceVariant,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Stack(
-                  children: [
-                    AMapWidget(
-                      onMapCreated: (controller) {
-                        _mapController = controller;
-                      },
-                      initialCameraPosition: const CameraPosition(
-                        target: LatLng(_defaultLatitude, _defaultLongitude),
-                        zoom: _defaultZoom,
-                      ),
-                      gestureRecognizers: {
-                        Factory<OneSequenceGestureRecognizer>(
-                          () => EagerGestureRecognizer(),
-                        ),
-                      },
-                    ),
-                    if (_currentLatitude != null && _currentLongitude != null)
-                      Center(
-                        child: Icon(
-                          Icons.location_on,
-                          size: 50,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
         const SizedBox(height: 12),
         Builder(
           builder: (context) {
             final colorScheme = Theme.of(context).colorScheme;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
             return Container(
-              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceVariant,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outlineVariant),
               ),
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  SizedBox(
+                    height: 160,
+                    child: ClipRRect(
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(12)),
+                      child: Stack(
+                        children: [
+                          AMapWidget(
+                            onMapCreated: (controller) {
+                              _mapController = controller;
+                            },
+                            mapType:
+                                isDark ? MapType.night : MapType.normal,
+                            initialCameraPosition: const CameraPosition(
+                              target: LatLng(
+                                  _defaultLatitude, _defaultLongitude),
+                              zoom: _defaultZoom,
+                            ),
+                            gestureRecognizers: {
+                              Factory<OneSequenceGestureRecognizer>(
+                                () => EagerGestureRecognizer(),
+                              ),
+                            },
+                          ),
+                          if (_currentLatitude != null &&
+                              _currentLongitude != null)
+                            Center(
+                              child: Icon(
+                                Icons.location_on,
+                                size: 50,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buildInnerDivider(context),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
                       children: [
-                        Text(
-                          '当前位置',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: colorScheme.onSurface,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '当前位置',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _currentAddress,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _currentAddress,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                        IconButton(
+                          onPressed: _isLocating ? null : _getCurrentLocation,
+                          icon: _isLocating
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colorScheme.primary,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.my_location,
+                                  color: colorScheme.primary,
+                                ),
                         ),
                       ],
                     ),
-                  ),
-                  IconButton(
-                    onPressed: _isLocating ? null : _getCurrentLocation,
-                    icon: _isLocating
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colorScheme.primary,
-                            ),
-                          )
-                        : Icon(
-                            Icons.my_location,
-                            color: colorScheme.primary,
-                          ),
                   ),
                 ],
               ),
@@ -441,7 +535,7 @@ class _PublishPageState extends State<PublishPage> {
     );
   }
 
-  Future<void> _getCurrentLocation() async {
+  Future<void> _getCurrentLocation({bool showErrors = true}) async {
     setState(() {
       _isLocating = true;
     });
@@ -454,11 +548,11 @@ class _PublishPageState extends State<PublishPage> {
         return;
       }
 
-      final target = await _fetchAmapLocation(showErrors: true);
+      final target = await _fetchAmapLocation(showErrors: showErrors);
       if (target == null) return;
       _moveCameraTo(target, zoom: 16);
     } catch (e) {
-      _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast('定位失败，请稍后重试');
     } finally {
       if (mounted) {
         setState(() {
@@ -523,6 +617,7 @@ class _PublishPageState extends State<PublishPage> {
       return null;
     }
     final data = loc.toMapForPlatform();
+    debugPrint(data.toString());
     final dynamic errorCode =
         data['errorCode'] ?? data['error_code'] ?? data['code'];
     final dynamic errorInfo =
@@ -539,6 +634,15 @@ class _PublishPageState extends State<PublishPage> {
 
     final dynamic latValue = data['latitude'] ?? data['lat'];
     final dynamic lngValue = data['longitude'] ?? data['lng'] ?? data['lon'];
+    final String? address = data['address'] as String?;
+    final String? description = data['description'] as String?;
+    final String? poiName = data['poiName'] as String?;
+    final String? aoiName = data['aoiName'] as String?;
+    final String? street = data['street'] as String?;
+    final String? streetNum = data['streetNum'] as String?;
+    final String? district = data['district'] as String?;
+    final String? city = data['city'] as String?;
+    final String? province = data['province'] as String?;
     final double? lat = (latValue is num) ? latValue.toDouble() : null;
     final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
     if (lat == null || lng == null) {
@@ -550,8 +654,19 @@ class _PublishPageState extends State<PublishPage> {
       setState(() {
         _currentLatitude = lat;
         _currentLongitude = lng;
-        _currentAddress =
-            '纬度 ${lat.toStringAsFixed(5)} · 经度 ${lng.toStringAsFixed(5)}';
+        _currentAddress = _buildAddressText(
+          address: address,
+          description: description,
+          poiName: poiName,
+          aoiName: aoiName,
+          street: street,
+          streetNum: streetNum,
+          district: district,
+          city: city,
+          province: province,
+          latitude: lat,
+          longitude: lng,
+        );
         _lastLocationAt = DateTime.now();
       });
     }
@@ -572,8 +687,50 @@ class _PublishPageState extends State<PublishPage> {
     _mapController?.moveCamera(update, animated: true);
   }
 
+  String _buildAddressText({
+    String? address,
+    String? description,
+    String? poiName,
+    String? aoiName,
+    String? street,
+    String? streetNum,
+    String? district,
+    String? city,
+    String? province,
+    required double latitude,
+    required double longitude,
+  }) {
+    if (address != null && address.isNotEmpty) {
+      return address;
+    }
+    if (description != null && description.isNotEmpty) {
+      return description;
+    }
+    final poi = (poiName?.isNotEmpty ?? false)
+        ? poiName
+        : (aoiName?.isNotEmpty ?? false ? aoiName : null);
+    final streetText = (street?.isNotEmpty ?? false)
+        ? '$street${streetNum ?? ''}'
+        : null;
+    final areaText = [province, city, district]
+        .where((item) => item != null && item!.isNotEmpty)
+        .map((item) => item!)
+        .join('');
+    final fallback = [
+      if (poi != null) poi,
+      if (streetText != null) streetText,
+      if (areaText.isNotEmpty) areaText,
+    ];
+    if (fallback.isNotEmpty) {
+      return fallback.join(' · ');
+    }
+    return '纬度 ${latitude.toStringAsFixed(5)} · 经度 ${longitude.toStringAsFixed(5)}';
+  }
+
 
   Widget _buildFacilitiesSection() {
+    final allSelected =
+        _selectedFacilities.length == _facilityOptions.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -588,71 +745,165 @@ class _PublishPageState extends State<PublishPage> {
               ),
             ),
             Builder(
-              builder: (context) => Text(
-                '全选',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
+              builder: (context) =>
+                  _buildSelectAllButton(context, allSelected),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        _buildInnerDivider(context),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 12,
           runSpacing: 12,
-          children: [
-            _buildFacilityChip('有纸巾', Icons.description_outlined, true),
-            _buildFacilityChip('有热水', Icons.water_drop_outlined, true),
-            _buildFacilityChip('母婴室', Icons.child_care_outlined, false),
-            _buildFacilityChip('免费', Icons.money_off_outlined, false),
-          ],
+          children: _facilityOptions
+              .map((item) => _buildFacilityChip(item.label, item.icon))
+              .toList(),
         ),
       ],
     );
   }
 
-  Widget _buildFacilityChip(String label, IconData icon, bool isSelected) {
+  Widget _buildSelectAllButton(BuildContext context, bool allSelected) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final label = allSelected ? '清空' : '全选';
+    final backgroundColor = allSelected
+        ? colorScheme.primaryContainer
+        : colorScheme.surface;
+    final borderColor = allSelected
+        ? colorScheme.primary.withOpacity(0.6)
+        : colorScheme.outline;
+    final textColor = allSelected
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.primary;
+
+    return AnimatedScale(
+      scale: _selectAllPressed ? 0.92 : 1.0,
+      duration: Duration(milliseconds: _selectAllPressed ? 80 : 280),
+      curve: _selectAllPressed ? Curves.easeOutCubic : Curves.elasticOut,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTapDown: (_) {
+              setState(() {
+                _selectAllPressed = true;
+              });
+            },
+            onTapCancel: () {
+              setState(() {
+                _selectAllPressed = false;
+              });
+            },
+            onTapUp: (_) {
+              setState(() {
+                _selectAllPressed = false;
+              });
+            },
+            onTap: () {
+              setState(() {
+                if (allSelected) {
+                  _selectedFacilities.clear();
+                } else {
+                  _selectedFacilities
+                    ..clear()
+                    ..addAll(_facilityOptions.map((e) => e.label));
+                }
+              });
+            },
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFacilityChip(String label, IconData icon) {
     return Builder(
       builder: (context) {
         final colorScheme = Theme.of(context).colorScheme;
+        final isSelected = _selectedFacilities.contains(label);
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected ? colorScheme.secondaryContainer : colorScheme.surface,
-            border: Border.all(
-              color: isSelected ? colorScheme.secondary : colorScheme.outline,
-              width: 1.5,
-            ),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: isSelected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isSelected ? colorScheme.onSecondaryContainer : colorScheme.onSurface,
-                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () {
+                setState(() {
+                  if (isSelected) {
+                    _selectedFacilities.remove(label);
+                  } else {
+                    _selectedFacilities.add(label);
+                  }
+                });
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? colorScheme.secondaryContainer
+                      : colorScheme.surface,
+                  border: Border.all(
+                    color:
+                        isSelected ? colorScheme.secondary : colorScheme.outline,
+                    width: 1.5,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 18,
+                      color: isSelected
+                          ? colorScheme.onSecondaryContainer
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: isSelected
+                            ? colorScheme.onSecondaryContainer
+                            : colorScheme.onSurface,
+                        fontWeight:
+                            isSelected ? FontWeight.w500 : FontWeight.normal,
+                      ),
+                    ),
+                    if (isSelected) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.check,
+                        size: 16,
+                        color: colorScheme.onSecondaryContainer,
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (isSelected) ...[
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.check,
-                  size: 16,
-                  color: colorScheme.onSecondaryContainer,
-                ),
-              ],
-            ],
+            ),
           ),
         );
       },
@@ -670,31 +921,18 @@ class _PublishPageState extends State<PublishPage> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: List.generate(5, (index) {
-            return Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _rating = index + 1;
-                  });
-                },
-                child: Builder(
-                  builder: (context) {
-                    final colorScheme = Theme.of(context).colorScheme;
-                    return Icon(
-                      index < _rating ? Icons.star : Icons.star_outline,
-                      size: 40,
-                      color: index < _rating ? Colors.amber : colorScheme.outlineVariant,
-                    );
-                  },
-                ),
-              ),
-            );
-          }),
+        const SizedBox(height: 12),
+        _buildInnerDivider(context),
+        const SizedBox(height: 12),
+        M3RatingBar(
+          value: _rating,
+          onChanged: (value) {
+            setState(() {
+              _rating = value;
+            });
+          },
+          itemSize: 36,
+          allowHalf: true,
         ),
       ],
     );
@@ -702,6 +940,7 @@ class _PublishPageState extends State<PublishPage> {
 
   Widget _buildDescriptionSection() {
     return Column(
+      key: _descriptionKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
@@ -711,7 +950,9 @@ class _PublishPageState extends State<PublishPage> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        _buildInnerDivider(context),
+        const SizedBox(height: 12),
         Builder(
           builder: (context) {
             final colorScheme = Theme.of(context).colorScheme;
@@ -723,6 +964,7 @@ class _PublishPageState extends State<PublishPage> {
               ),
               child: TextField(
                 controller: _descriptionController,
+                focusNode: _descriptionFocusNode,
                 maxLines: 5,
                 maxLength: 200,
                 decoration: InputDecoration(
@@ -737,6 +979,9 @@ class _PublishPageState extends State<PublishPage> {
                     color: colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
+                ),
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 24,
                 ),
                 style: TextStyle(
                   fontSize: 14,
@@ -780,4 +1025,11 @@ class _PublishPageState extends State<PublishPage> {
       },
     );
   }
+}
+
+class _FacilityOption {
+  const _FacilityOption(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
 }

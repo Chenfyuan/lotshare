@@ -1,25 +1,37 @@
 import 'package:flutter/material.dart';
+import '../main.dart';
+import '../widgets/glass_widgets.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
-      appBar: AppBar(
-        title: const Text('关于'),
-        centerTitle: true,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+      appBar: useGlass
+          ? GlassAppBar(
+              title: const Text('关于'),
+              centerTitle: true,
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.pop(context),
+              ),
+            )
+          : AppBar(
+              title: const Text('关于'),
+              centerTitle: true,
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              elevation: 0,
+              leading: IconButton(
+                icon: Icon(
+                  Icons.arrow_back,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
       body: SingleChildScrollView(
         child: Column(
           children: [

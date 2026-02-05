@@ -59,5 +59,13 @@
 	<true/>
 	<key>amap_api_key</key>
 	<string>bfe7b4431bda65887520e3924f9f3270</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>amapuri</string>
+		<string>iosamap</string>
+		<string>baidumap</string>
+		<string>qqmap</string>
+		<string>comgooglemaps</string>
+	</array>
 </dict>
 </plist>

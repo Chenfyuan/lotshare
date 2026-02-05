@@ -1,8 +1,11 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../main.dart';
 import '../models/models.dart';
 import '../services/services.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/glass_widgets.dart';
+import '../widgets/m3_rating_bar.dart';
 
 class ReviewPage extends StatefulWidget {
   const ReviewPage({
@@ -54,28 +57,47 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     final filtered = _applyFilter(_reviews);
     final sorted = _applySort(filtered);
     final summary = _buildSummary(_reviews);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('评价反馈'),
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.tonal(
-              onPressed: _openWriteReviewSheet,
-              child: const Text('写评价'),
+      appBar: useGlass
+          ? GlassAppBar(
+              title: const Text('评价反馈'),
+              centerTitle: true,
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.pop(context),
+              ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: FilledButton.tonal(
+                    onPressed: _openWriteReviewSheet,
+                    child: const Text('写评价'),
+                  ),
+                ),
+              ],
+            )
+          : AppBar(
+              title: const Text('评价反馈'),
+              centerTitle: true,
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.pop(context),
+              ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: FilledButton.tonal(
+                    onPressed: _openWriteReviewSheet,
+                    child: const Text('写评价'),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openWriteReviewSheet,
         child: const Icon(Icons.edit),
@@ -776,25 +798,41 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
-          child: Container(
-            decoration: BoxDecoration(
-              color: colorScheme.surface.withOpacity(0.45),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(
-                top: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.4)),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        child: (useGlass
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+                    child: _buildSheetBody(context, colorScheme, useGlass),
+                  )
+                : _buildSheetBody(context, colorScheme, useGlass)),
+      ),
+    );
+  }
+
+  Widget _buildSheetBody(
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool useGlass,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: useGlass
+            ? colorScheme.surface.withOpacity(0.45)
+            : colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.4)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
             Center(
               child: Container(
                 width: 44,
@@ -823,21 +861,17 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: List.generate(5, (index) {
-                final value = index + 1;
-                return IconButton(
-                  onPressed: () {
-                    setState(() {
-                      _rating = value;
-                    });
-                  },
-                  icon: Icon(
-                    value <= _rating ? Icons.star : Icons.star_border,
-                    color: colorScheme.tertiary,
-                  ),
-                );
-              }),
+            M3RatingBar(
+              value: _rating.toDouble(),
+              onChanged: (value) {
+                setState(() {
+                  _rating = value.round().clamp(1, 5);
+                });
+              },
+              itemSize: 32,
+              allowHalf: false,
+              activeColor: colorScheme.tertiary,
+              inactiveColor: colorScheme.outlineVariant.withOpacity(0.9),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -928,9 +962,6 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
               ],
             ),
           ],
-            ),
-          ),
-        ),
       ),
     );
   }
