@@ -14,6 +14,7 @@ dependencies:
   x_amap_base: ^1.0.3
   fl_amap: ^3.4.4
   permission_handler: ^12.0.1
+  url_launcher: ^6.3.0
   image_picker: ^1.0.7
   dynamic_color: ^1.7.0
   shared_preferences: ^2.2.3

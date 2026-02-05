@@ -51,8 +51,7 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
         title: const Text('个人中心'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
+        centerTitle: true,
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_outlined),

@@ -50,8 +50,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
         title: const Text('我的收藏'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
+        centerTitle: true,
       ),
       body: _buildBody(),
     );

@@ -5,6 +5,7 @@ import 'package:amap_map/amap_map.dart';
 import 'package:x_amap_base/x_amap_base.dart';
 import 'package:fl_amap/fl_amap.dart' as fl;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'review_page.dart';
 import '../models/models.dart';
 import '../services/services.dart';
@@ -19,6 +20,7 @@ class ExplorePage extends StatefulWidget {
 
 class _ExplorePageState extends State<ExplorePage> {
   static const double _searchBarRadius = 28;
+  static const double _sheetInitialSize = 0.28;
   String _selectedFilter = '免费';
   AMapController? _mapController;
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
@@ -32,6 +34,8 @@ class _ExplorePageState extends State<ExplorePage> {
   bool _isLocating = false;
   LatLng? _lastKnownLocation;
   DateTime? _lastLocationAt;
+  final ValueNotifier<double> _sheetExtent =
+      ValueNotifier<double>(_sheetInitialSize);
 
   // 默认位置（上海）
   static const double defaultLatitude = 31.230416;
@@ -53,6 +57,7 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void dispose() {
     _locationPlugin.dispose();
+    _sheetExtent.dispose();
     super.dispose();
   }
 
@@ -97,12 +102,16 @@ class _ExplorePageState extends State<ExplorePage> {
           _buildFilterChips(),
           _buildMyLocationButton(),
           _buildBottomSheet(filteredLocations),
+          _buildAmapAttribution(),
         ],
       ),
     );
   }
 
   Widget _buildMapView() {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final logoBottomMargin =
+        (screenHeight * _sheetInitialSize + 12).clamp(80.0, 260.0).round();
     final filteredLocations = _applyFilter(_locations);
     final markers = <Marker>{
       ...filteredLocations.map((location) {
@@ -129,6 +138,9 @@ class _ExplorePageState extends State<ExplorePage> {
           _moveCameraTo(_lastKnownLocation!, animate: false);
         }
       },
+      logoPosition: LogoPosition.BOTTOM_LEFT,
+      logoLeftMargin: 12,
+      logoBottomMargin: logoBottomMargin,
       initialCameraPosition: const CameraPosition(
         target: LatLng(defaultLatitude, defaultLongitude),
         zoom: defaultZoom,
@@ -281,8 +293,16 @@ class _ExplorePageState extends State<ExplorePage> {
     final colorScheme = Theme.of(context).colorScheme;
     final selected = _selectedLocation;
     return Positioned.fill(
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.28,
+      child: NotificationListener<DraggableScrollableNotification>(
+        onNotification: (notification) {
+          final nextExtent = notification.extent;
+          if (_sheetExtent.value != nextExtent) {
+            _sheetExtent.value = nextExtent;
+          }
+          return false;
+        },
+        child: DraggableScrollableSheet(
+        initialChildSize: _sheetInitialSize,
         minChildSize: 0.18,
         maxChildSize: 0.7,
         builder: (context, scrollController) {
@@ -301,10 +321,10 @@ class _ExplorePageState extends State<ExplorePage> {
                                 colorScheme.outlineVariant.withOpacity(0.45)),
                       ),
                     ),
-                    child: ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.only(bottom: 24),
-                      children: [
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.only(bottom: 24),
+                  children: [
                         const SizedBox(height: 10),
                         Center(
                           child: Container(
@@ -519,7 +539,9 @@ class _ExplorePageState extends State<ExplorePage> {
                                 Expanded(
                                   flex: 2,
                                   child: ElevatedButton.icon(
-                                    onPressed: () {},
+                                    onPressed: selected == null
+                                        ? null
+                                        : () => _openSystemNavigation(selected),
                                     icon:
                                         const Icon(Icons.navigation, size: 20),
                                     label: const Text('开始导航'),
@@ -632,6 +654,47 @@ class _ExplorePageState extends State<ExplorePage> {
                   )));
         },
       ),
+    ),
+    );
+  }
+
+  Widget _buildAmapAttribution() {
+    final colorScheme = Theme.of(context).colorScheme;
+    final screenHeight = MediaQuery.of(context).size.height;
+    return ValueListenableBuilder<double>(
+      valueListenable: _sheetExtent,
+      builder: (context, extent, _) {
+        final bottom =
+            (screenHeight * extent + 8).clamp(12.0, screenHeight - 60.0);
+        return Positioned(
+          left: 12,
+          bottom: bottom,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.surface.withOpacity(0.82),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withOpacity(0.6),
+                ),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  '高德地图',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -678,6 +741,32 @@ class _ExplorePageState extends State<ExplorePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  Future<void> _openSystemNavigation(Location location) async {
+    final lat = location.latitude;
+    final lng = location.longitude;
+    final label = Uri.encodeComponent(location.name);
+
+    final uriCandidates = <Uri>[
+      Uri.parse('geo:$lat,$lng?q=$lat,$lng($label)'),
+      Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=d'),
+      Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
+      ),
+    ];
+
+    for (final uri in uriCandidates) {
+      if (await canLaunchUrl(uri)) {
+        final launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (launched) return;
+      }
+    }
+
+    _showToast('无法打开系统地图');
   }
 
   Future<void> _requestCurrentLocation({required bool showErrors}) async {

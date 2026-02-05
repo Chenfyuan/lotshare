@@ -186,6 +186,7 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
+  static const Duration _navAnimDuration = Duration(milliseconds: 220);
 
   final List<Widget> _pages = const [
     ExplorePage(),
@@ -209,6 +210,7 @@ class _MainNavigationState extends State<MainNavigation> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => const PublishPage(),
     );
@@ -216,66 +218,142 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: _pages[_currentIndex],
-      floatingActionButton: FloatingActionButton.large(
-        onPressed: () => _onItemTapped(2),
-        elevation: 4,
-        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-        child: Icon(
-          Icons.add,
-          size: 32,
-          color: Theme.of(context).colorScheme.onPrimaryContainer,
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          height: 74,
+          indicatorColor: colorScheme.secondaryContainer,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          labelTextStyle: MaterialStateProperty.resolveWith((states) {
+            final isSelected = states.contains(MaterialState.selected);
+            return TextStyle(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected
+                  ? colorScheme.onSecondaryContainer
+                  : colorScheme.onSurfaceVariant,
+            );
+          }),
         ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8.0,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(Icons.explore_outlined, Icons.explore, '探索', 0),
-            _buildNavItem(Icons.list_outlined, Icons.list, '列表', 1),
-            const SizedBox(width: 80),
-            _buildNavItem(Icons.favorite_outline, Icons.favorite, '收藏', 3),
-            _buildNavItem(Icons.person_outline, Icons.person, '我的', 4),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: _onItemTapped,
+          destinations: [
+            _buildDestination(
+              Icons.explore_outlined,
+              Icons.explore,
+              '探索',
+              0,
+            ),
+            _buildDestination(
+              Icons.list_outlined,
+              Icons.list,
+              '列表',
+              1,
+            ),
+            _buildDestination(
+              Icons.add_circle_outline,
+              Icons.add_circle,
+              '发布',
+              2,
+            ),
+            _buildDestination(
+              Icons.favorite_outline,
+              Icons.favorite,
+              '收藏',
+              3,
+            ),
+            _buildDestination(
+              Icons.person_outline,
+              Icons.person,
+              '我的',
+              4,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNavItem(
+  NavigationDestination _buildDestination(
     IconData icon,
     IconData selectedIcon,
     String label,
     int index,
   ) {
-    final isSelected = _currentIndex == index;
     final colorScheme = Theme.of(context).colorScheme;
+    final isSelected = _currentIndex == index;
 
-    return Expanded(
-      child: InkWell(
-        onTap: () => _onItemTapped(index),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isSelected ? selectedIcon : icon,
-              color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+    return NavigationDestination(
+      icon: AnimatedScale(
+        scale: isSelected ? 1.06 : 1.0,
+        duration: _navAnimDuration,
+        curve: Curves.easeOutCubic,
+        child: _buildNavIcon(
+          icon,
+          isSelected: isSelected,
+          isPublish: index == 2,
         ),
+      ),
+      selectedIcon: AnimatedScale(
+        scale: index == 2 ? 1.24 : 1.14,
+        duration: _navAnimDuration,
+        curve: Curves.easeOutBack,
+        child: _buildNavIcon(
+          selectedIcon,
+          isSelected: true,
+          isPublish: index == 2,
+        ),
+      ),
+      label: label,
+    );
+  }
+
+  Widget _buildNavIcon(
+    IconData icon, {
+    required bool isSelected,
+    required bool isPublish,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final iconSize = isPublish ? 28.0 : 26.0;
+    if (!isPublish) {
+      return AnimatedOpacity(
+        opacity: isSelected ? 1 : 0.7,
+        duration: _navAnimDuration,
+        child: Icon(
+          icon,
+          size: iconSize,
+          color:
+              isSelected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    return AnimatedContainer(
+      duration: _navAnimDuration,
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.all(isSelected ? 8 : 6),
+      decoration: BoxDecoration(
+        color: isSelected ? colorScheme.primary : colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          if (isSelected)
+            BoxShadow(
+              color: colorScheme.primary.withOpacity(0.28),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+        ],
+      ),
+      child: Icon(
+        icon,
+        size: iconSize,
+        color:
+            isSelected ? colorScheme.onPrimary : colorScheme.onSecondaryContainer,
       ),
     );
   }

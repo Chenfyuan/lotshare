@@ -57,80 +57,61 @@ class _PublishPageState extends State<PublishPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          height: MediaQuery.of(context).size.height * 0.9,
-          decoration: BoxDecoration(
-            color: colorScheme.surface.withOpacity(0.55),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.4)),
-            ),
-          ),
-          child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Container(
+            height: MediaQuery.of(context).size.height,
             decoration: BoxDecoration(
-              color: colorScheme.surface.withOpacity(0.7),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.shadow.withOpacity(0.05),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: colorScheme.surface.withOpacity(0.55),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(
+                top:
+                    BorderSide(color: colorScheme.outlineVariant.withOpacity(0.4)),
+              ),
             ),
-            child: Row(
+            child: Column(
               children: [
-                IconButton(
-                  icon: Icon(Icons.close, color: colorScheme.onSurface),
-                  onPressed: () => Navigator.pop(context),
+                AppBar(
+                  elevation: 0,
+                  backgroundColor: colorScheme.surface.withOpacity(0.7),
+                  title: const Text('发布新地点'),
+                  centerTitle: true,
+                  leading: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ),
                 Expanded(
-                  child: Text(
-                    '发布新地点',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colorScheme.onSurface,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildPhotoSection(),
+                          const SizedBox(height: 32),
+                          _buildLocationSection(),
+                          const SizedBox(height: 32),
+                          _buildFacilitiesSection(),
+                          const SizedBox(height: 32),
+                          _buildRatingSection(),
+                          const SizedBox(height: 32),
+                          _buildDescriptionSection(),
+                          const SizedBox(height: 40),
+                          _buildSubmitButton(),
+                          const SizedBox(height: 40),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 48),
               ],
             ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildPhotoSection(),
-                    const SizedBox(height: 32),
-                    _buildLocationSection(),
-                    const SizedBox(height: 32),
-                    _buildFacilitiesSection(),
-                    const SizedBox(height: 32),
-                    _buildRatingSection(),
-                    const SizedBox(height: 32),
-                    _buildDescriptionSection(),
-                    const SizedBox(height: 40),
-                    _buildSubmitButton(),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
           ),
         ),
       ),
