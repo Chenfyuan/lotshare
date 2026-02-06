@@ -7,6 +7,7 @@ import 'review_page.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/app_toast.dart';
 import '../utils/map_launcher.dart';
+import '../l10n/app_localizations.dart';
 
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
@@ -45,7 +46,8 @@ class FavoritesPageState extends State<FavoritesPage> {
         if (response.success) {
           _favorites = response.data ?? [];
         } else {
-          _errorMessage = response.message ?? '加载失败';
+          _errorMessage =
+          context.l10n.tr('label_load_failed');
         }
       });
     }
@@ -58,12 +60,12 @@ class FavoritesPageState extends State<FavoritesPage> {
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: useGlass
-          ? const GlassAppBar(
-              title: Text('我的收藏'),
+          ? GlassAppBar(
+              title: Text(context.l10n.tr('title_favorites')),
               centerTitle: true,
             )
           : AppBar(
-              title: const Text('我的收藏'),
+              title: Text(context.l10n.tr('title_favorites')),
               centerTitle: true,
             ),
       body: _buildBody(),
@@ -91,7 +93,7 @@ class FavoritesPageState extends State<FavoritesPage> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadFavorites,
-              child: const Text('重试'),
+              child: Text(context.l10n.tr('label_retry')),
             ),
           ],
         ),
@@ -99,8 +101,8 @@ class FavoritesPageState extends State<FavoritesPage> {
     }
 
     if (_favorites.isEmpty) {
-      return const Center(
-        child: Text('暂无收藏'),
+      return Center(
+        child: Text(context.l10n.tr('label_no_favorites')),
       );
     }
 
@@ -123,7 +125,7 @@ class FavoritesPageState extends State<FavoritesPage> {
   Widget _buildSearchBar() {
     final colorScheme = Theme.of(context).colorScheme;
     return SearchBar(
-      hintText: '搜索我的收藏',
+      hintText: context.l10n.tr('label_search_favorites'),
       leading: Icon(
         Icons.search,
         color: colorScheme.onSurfaceVariant,
@@ -153,6 +155,11 @@ class FavoritesPageState extends State<FavoritesPage> {
   Widget _buildFavoriteCard(Location location) {
     final colorScheme = Theme.of(context).colorScheme;
     final imageUrl = location.imageUrl;
+    final statusLabel = _statusLabel(context, location.status);
+    final distance = location.distance;
+    final ratingText = location.rating <= 0
+        ? context.l10n.tr('label_no_rating')
+        : location.rating.toStringAsFixed(1);
     return Card(
       color: colorScheme.surfaceContainer,
       shape: RoundedRectangleBorder(
@@ -221,13 +228,40 @@ class FavoritesPageState extends State<FavoritesPage> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              if (distance != null) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    distance,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colorScheme.onPrimaryContainer,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
                               IconButton(
+                                visualDensity: VisualDensity.compact,
+                                constraints:
+                                    const BoxConstraints(minWidth: 32, minHeight: 32),
+                                padding: EdgeInsets.zero,
                                 icon: Icon(
                                   Icons.favorite,
                                   color: colorScheme.error,
+                                  size: 20,
                                 ),
                                 onPressed: () => _removeFavorite(location),
-                                tooltip: '取消收藏',
+                                tooltip:
+                                    context.l10n.tr('label_cancel_favorite'),
                               ),
                             ],
                           ),
@@ -238,7 +272,7 @@ class FavoritesPageState extends State<FavoritesPage> {
                                   color: colorScheme.tertiary, size: 16),
                               const SizedBox(width: 4),
                               Text(
-                                location.rating.toStringAsFixed(1),
+                                ratingText,
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
@@ -265,48 +299,59 @@ class FavoritesPageState extends State<FavoritesPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Wrap(
-                                  spacing: 4,
-                                  children:
-                                      location.facilities.take(3).map((facility) {
-                                    return Icon(
-                                      _getFacilityIcon(facility),
-                                      size: 16,
-                                      color: colorScheme.primary,
-                                    );
-                                  }).toList(),
+                          if (location.openingHours != null &&
+                              location.openingHours!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.schedule,
+                                  size: 14,
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
-                              ),
-                              if (location.distance != null)
-                                Text(
-                                  location.distance!,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    location.openingHours!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                            ],
-                          ),
-                          if (location.status != null) ...[
-                            const SizedBox(height: 4),
+                              ],
+                            ),
+                          ],
+                          if (location.facilities.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 4,
+                              children:
+                                  location.facilities.take(3).map((facility) {
+                                return Icon(
+                                  _getFacilityIcon(facility),
+                                  size: 16,
+                                  color: colorScheme.primary,
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                          if (statusLabel != null) ...[
+                            const SizedBox(height: 6),
                             Row(
                               children: [
                                 Icon(
                                   Icons.circle,
                                   size: 8,
-                                  color: location.status == '开放中'
+                                  color: _isStatusOpen(location.status)
                                       ? colorScheme.primary
                                       : colorScheme.outline,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  location.status!,
+                                  statusLabel,
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: colorScheme.onSurfaceVariant,
@@ -344,7 +389,7 @@ class FavoritesPageState extends State<FavoritesPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '导航',
+                    context.l10n.tr('label_navigation'),
                     style: TextStyle(
                       fontSize: 12,
                       color: colorScheme.primary,
@@ -389,7 +434,7 @@ class FavoritesPageState extends State<FavoritesPage> {
         _favorites.removeWhere((item) => item.id == location.id);
       });
     }
-    _showToast(response.message ?? '已取消收藏');
+    _showToast(context.l10n.tr('label_favorite_removed'));
   }
 
   Future<void> _openSystemNavigation(Location location) async {
@@ -460,6 +505,23 @@ class FavoritesPageState extends State<FavoritesPage> {
       default:
         return Icons.check_circle;
     }
+  }
+
+  String? _statusLabel(BuildContext context, String? status) {
+    if (status == null || status.trim().isEmpty) return null;
+    switch (status) {
+      case '开放中':
+        return context.l10n.tr('label_status_open');
+      case '关闭':
+        return context.l10n.tr('label_status_closed');
+      default:
+        return status;
+    }
+  }
+
+  bool _isStatusOpen(String? status) {
+    if (status == null) return false;
+    return status == '开放中' || status.toLowerCase() == 'open';
   }
 
   void _showToast(String message) {

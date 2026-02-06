@@ -11,6 +11,7 @@ import 'dart:io';
 import '../main.dart';
 import '../widgets/m3_rating_bar.dart';
 import '../widgets/app_toast.dart';
+import '../l10n/app_localizations.dart';
 
 class PublishPage extends StatefulWidget {
   const PublishPage({super.key});
@@ -144,7 +145,7 @@ class _PublishPageState extends State<PublishPage> {
             backgroundColor: useGlass
                 ? colorScheme.surface.withOpacity(0.7)
                 : colorScheme.surface,
-            title: const Text('发布新地点'),
+            title: Text(context.l10n.tr('title_publish')),
             centerTitle: true,
             leading: IconButton(
               icon: const Icon(Icons.close),
@@ -214,8 +215,8 @@ class _PublishPageState extends State<PublishPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              '现场照片',
+            Text(
+              context.l10n.tr('label_publish_photos'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -281,7 +282,7 @@ class _PublishPageState extends State<PublishPage> {
               const SizedBox(height: 20),
               ListTile(
                 leading: Icon(Icons.camera_alt, color: colorScheme.primary),
-                title: const Text('拍照'),
+                title: Text(context.l10n.tr('label_take_photo')),
                 onTap: () {
                   Navigator.pop(context);
                   _pickImage(ImageSource.camera);
@@ -289,7 +290,7 @@ class _PublishPageState extends State<PublishPage> {
               ),
               ListTile(
                 leading: Icon(Icons.photo_library, color: colorScheme.primary),
-                title: const Text('从相册选择'),
+                title: Text(context.l10n.tr('label_pick_from_gallery')),
                 onTap: () {
                   Navigator.pop(context);
                   _pickImage(ImageSource.gallery);
@@ -320,7 +321,11 @@ class _PublishPageState extends State<PublishPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('选择图片失败: $e')),
+          SnackBar(
+            content: Text(
+              '${context.l10n.tr('label_pick_image_failed')}: $e',
+            ),
+          ),
         );
       }
     }
@@ -358,7 +363,7 @@ class _PublishPageState extends State<PublishPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '点击添加\n现场照片',
+                  context.l10n.tr('label_add_photos'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -423,8 +428,8 @@ class _PublishPageState extends State<PublishPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '位置',
+        Text(
+          context.l10n.tr('label_location'),
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -490,7 +495,7 @@ class _PublishPageState extends State<PublishPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '当前位置',
+                                context.l10n.tr('label_current_location'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
@@ -553,7 +558,7 @@ class _PublishPageState extends State<PublishPage> {
       if (target == null) return;
       _moveCameraTo(target, zoom: 16);
     } catch (e) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
     } finally {
       if (mounted) {
         setState(() {
@@ -571,7 +576,7 @@ class _PublishPageState extends State<PublishPage> {
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
     final serviceStatus = await Permission.location.serviceStatus;
     if (!serviceStatus.isEnabled) {
-      if (showErrors) _showToast('定位服务未开启');
+      if (showErrors) _showToast(context.l10n.tr('label_location_service_off'));
       return false;
     }
 
@@ -580,11 +585,15 @@ class _PublishPageState extends State<PublishPage> {
       status = await Permission.location.request();
     }
     if (status.isPermanentlyDenied) {
-      if (showErrors) _showToast('定位权限被永久拒绝，请在系统设置中开启');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_permanent'));
+      }
       return false;
     }
     if (!status.isGranted) {
-      if (showErrors) _showToast('定位权限被拒绝');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_denied'));
+      }
       return false;
     }
     return true;
@@ -592,7 +601,9 @@ class _PublishPageState extends State<PublishPage> {
 
   Future<bool> _ensureLocationReady({required bool showErrors}) async {
     if (!_isLocationPlatformSupported) {
-      if (showErrors) _showToast('当前平台不支持定位');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_platform_not_supported'));
+      }
       return false;
     }
     final allowed = await _ensureLocationPermission(showErrors: showErrors);
@@ -600,7 +611,7 @@ class _PublishPageState extends State<PublishPage> {
     if (_locationInitialized) return true;
     final ok = await _locationPlugin.initialize();
     if (!ok && showErrors) {
-      _showToast('定位初始化失败');
+      _showToast(context.l10n.tr('label_location_init_failed'));
     }
     _locationInitialized = ok;
     return ok;
@@ -612,7 +623,7 @@ class _PublishPageState extends State<PublishPage> {
 
     final loc = await _locationPlugin.getLocation();
     if (loc == null) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
       return null;
     }
     final data = loc.toMapForPlatform();
@@ -625,7 +636,9 @@ class _PublishPageState extends State<PublishPage> {
       if (showErrors) {
         final info = errorInfo is String ? errorInfo : null;
         _showToast(
-          info != null && info.isNotEmpty ? info : '定位失败，请稍后重试',
+          info != null && info.isNotEmpty
+              ? info
+              : context.l10n.tr('label_location_failed'),
         );
       }
       return null;
@@ -645,7 +658,7 @@ class _PublishPageState extends State<PublishPage> {
     final double? lat = (latValue is num) ? latValue.toDouble() : null;
     final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
     if (lat == null || lng == null) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
       return null;
     }
 
@@ -723,7 +736,8 @@ class _PublishPageState extends State<PublishPage> {
     if (fallback.isNotEmpty) {
       return fallback.join(' · ');
     }
-    return '纬度 ${latitude.toStringAsFixed(5)} · 经度 ${longitude.toStringAsFixed(5)}';
+    return '${context.l10n.tr('label_latitude')} ${latitude.toStringAsFixed(5)} · '
+        '${context.l10n.tr('label_longitude')} ${longitude.toStringAsFixed(5)}';
   }
 
 
@@ -736,8 +750,8 @@ class _PublishPageState extends State<PublishPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              '设施',
+            Text(
+              context.l10n.tr('label_facilities'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -765,7 +779,9 @@ class _PublishPageState extends State<PublishPage> {
 
   Widget _buildSelectAllButton(BuildContext context, bool allSelected) {
     final colorScheme = Theme.of(context).colorScheme;
-    final label = allSelected ? '清空' : '全选';
+    final label = allSelected
+        ? context.l10n.tr('label_clear_all')
+        : context.l10n.tr('label_select_all');
     final backgroundColor = allSelected
         ? colorScheme.primaryContainer
         : colorScheme.surface;
@@ -838,6 +854,7 @@ class _PublishPageState extends State<PublishPage> {
       builder: (context) {
         final colorScheme = Theme.of(context).colorScheme;
         final isSelected = _selectedFacilities.contains(label);
+        final displayLabel = _facilityLabel(label);
         return Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
@@ -881,7 +898,7 @@ class _PublishPageState extends State<PublishPage> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      label,
+                      displayLabel,
                       style: TextStyle(
                         fontSize: 14,
                         color: isSelected
@@ -909,12 +926,27 @@ class _PublishPageState extends State<PublishPage> {
     );
   }
 
+  String _facilityLabel(String label) {
+    switch (label) {
+      case '有纸巾':
+        return context.l10n.tr('preset_tissue');
+      case '有热水':
+        return context.l10n.tr('preset_hot_water');
+      case '母婴室':
+        return context.l10n.tr('preset_mother');
+      case '免费':
+        return context.l10n.tr('preset_free');
+      default:
+        return label;
+    }
+  }
+
   Widget _buildRatingSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '综合评分',
+        Text(
+          context.l10n.tr('label_overall_rating'),
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -942,8 +974,8 @@ class _PublishPageState extends State<PublishPage> {
       key: _descriptionKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '描述',
+        Text(
+          context.l10n.tr('label_description'),
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -967,7 +999,7 @@ class _PublishPageState extends State<PublishPage> {
                 maxLines: 5,
                 maxLength: 200,
                 decoration: InputDecoration(
-                  hintText: '请描述洗手间的环境、卫生状况等信息...',
+                  hintText: context.l10n.tr('label_description_hint'),
                   hintStyle: TextStyle(
                     color: colorScheme.onSurfaceVariant,
                     fontSize: 14,
@@ -1012,8 +1044,8 @@ class _PublishPageState extends State<PublishPage> {
                 borderRadius: BorderRadius.circular(28),
               ),
             ),
-            child: const Text(
-              '提交审核',
+            child: Text(
+              context.l10n.tr('label_submit_review'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,

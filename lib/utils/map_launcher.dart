@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/app_toast.dart';
+import '../l10n/app_localizations.dart';
 
 class MapAppOption {
   const MapAppOption({
@@ -25,7 +26,6 @@ class MapLauncher {
   static const String _prefKey = 'preferred_map_app';
   static const double _defaultLat = 31.230416;
   static const double _defaultLng = 121.473701;
-  static const String _defaultLabel = '目的地';
 
   static Future<void> openNavigation(
     BuildContext context, {
@@ -42,12 +42,13 @@ class MapLauncher {
       if (await canLaunchUrl(webUrl)) {
         await launchUrl(webUrl, mode: LaunchMode.externalApplication);
       } else {
-        _showToast(context, '无法打开系统地图');
+        _showToast(context, context.l10n.tr('label_map_open_failed'));
       }
       return;
     }
 
     final candidates = _buildCandidates(
+      context: context,
       lat: lat,
       lng: lng,
       label: label,
@@ -63,7 +64,7 @@ class MapLauncher {
     if (!context.mounted) return;
 
     if (available.isEmpty) {
-      _showToast(context, '未检测到可用的地图应用');
+      _showToast(context, context.l10n.tr('label_map_not_found'));
       return;
     }
 
@@ -106,13 +107,14 @@ class MapLauncher {
     bool useGlass = false,
   }) async {
     if (kIsWeb) {
-      _showToast(context, '网页端无需设置默认地图');
+      _showToast(context, context.l10n.tr('label_map_web_no_default'));
       return;
     }
     final candidates = _buildCandidates(
+      context: context,
       lat: _defaultLat,
       lng: _defaultLng,
-      label: _defaultLabel,
+      label: context.l10n.tr('label_destination'),
     );
     final available = <MapAppOption>[];
     for (final item in candidates) {
@@ -122,7 +124,7 @@ class MapLauncher {
     }
     if (!context.mounted) return;
     if (available.isEmpty) {
-      _showToast(context, '未检测到可用的地图应用');
+      _showToast(context, context.l10n.tr('label_map_not_found'));
       return;
     }
     await _showMapAppPicker(
@@ -173,7 +175,7 @@ class MapLauncher {
                     ],
                     const SizedBox(height: 6),
                     Text(
-                      '选择地图应用',
+                      context.l10n.tr('label_map_picker_title'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
@@ -212,7 +214,9 @@ class MapLauncher {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    '打开并开始导航',
+                                    context.l10n.tr(
+                                      'label_map_picker_subtitle',
+                                    ),
                                     style: TextStyle(
                                       color: colorScheme.onSurfaceVariant,
                                     ),
@@ -231,7 +235,10 @@ class MapLauncher {
                                         mode: LaunchMode.externalApplication,
                                       );
                                     } else {
-                                      _showToast(context, '已设置为${item.name}');
+                                      final message = context.l10n
+                                          .tr('label_map_set_to')
+                                          .replaceFirst('{map}', item.name);
+                                      _showToast(context, message);
                                     }
                                   },
                                 ),
@@ -279,22 +286,23 @@ class MapLauncher {
     return _getPreferredMapApp();
   }
 
-  static String displayNameForId(String id) {
+  static String displayNameForId(BuildContext context, String id) {
+    final l10n = context.l10n;
     switch (id) {
       case 'amap':
-        return '高德地图';
+        return l10n.tr('label_map_amap');
       case 'baidu':
-        return '百度地图';
+        return l10n.tr('label_map_baidu');
       case 'tencent':
-        return '腾讯地图';
+        return l10n.tr('label_map_tencent');
       case 'google':
-        return 'Google Maps';
+        return l10n.tr('label_map_google');
       case 'apple':
-        return 'Apple 地图';
+        return l10n.tr('label_map_apple');
       case 'system':
-        return '系统地图';
+        return l10n.tr('label_map_system');
       default:
-        return '未设置';
+        return l10n.tr('label_map_unset');
     }
   }
 
@@ -309,6 +317,7 @@ class MapLauncher {
   }
 
   static List<MapAppOption> _buildCandidates({
+    required BuildContext context,
     required double lat,
     required double lng,
     required String label,
@@ -320,7 +329,7 @@ class MapLauncher {
       if (isAndroid)
         MapAppOption(
           id: 'amap',
-          name: '高德地图',
+          name: displayNameForId(context, 'amap'),
           uri: Uri.parse(
             'amapuri://route/plan/?dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=0',
           ),
@@ -328,14 +337,14 @@ class MapLauncher {
       if (isIOS)
         MapAppOption(
           id: 'amap',
-          name: '高德地图',
+          name: displayNameForId(context, 'amap'),
           uri: Uri.parse(
             'iosamap://path?sourceApplication=lotshare&dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=0',
           ),
         ),
       MapAppOption(
         id: 'baidu',
-        name: '百度地图',
+        name: displayNameForId(context, 'baidu'),
         uri: Uri(
           scheme: 'baidumap',
           host: 'map',
@@ -350,7 +359,7 @@ class MapLauncher {
       ),
       MapAppOption(
         id: 'tencent',
-        name: '腾讯地图',
+        name: displayNameForId(context, 'tencent'),
         uri: Uri(
           scheme: 'qqmap',
           host: 'map',
@@ -366,13 +375,13 @@ class MapLauncher {
       if (isAndroid)
         MapAppOption(
           id: 'google',
-          name: 'Google Maps',
+          name: displayNameForId(context, 'google'),
           uri: Uri.parse('google.navigation:q=$lat,$lng'),
         ),
       if (isIOS)
         MapAppOption(
           id: 'google',
-          name: 'Google Maps',
+          name: displayNameForId(context, 'google'),
           uri: Uri.parse(
             'comgooglemaps://?daddr=$lat,$lng&directionsmode=driving',
           ),
@@ -380,13 +389,13 @@ class MapLauncher {
       if (isIOS)
         MapAppOption(
           id: 'apple',
-          name: 'Apple 地图',
+          name: displayNameForId(context, 'apple'),
           uri: Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=d'),
         ),
       if (isAndroid)
         MapAppOption(
           id: 'system',
-          name: '系统地图',
+          name: displayNameForId(context, 'system'),
           uri: Uri.parse('geo:$lat,$lng?q=$lat,$lng($encodedLabel)'),
         ),
     ];

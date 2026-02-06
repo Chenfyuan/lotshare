@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'pages/explore_page.dart';
@@ -11,6 +12,7 @@ import 'pages/profile_page.dart';
 import 'config/amap_config.dart';
 import 'package:amap_map/amap_map.dart';
 import 'package:fl_amap/fl_amap.dart';
+import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,6 +95,14 @@ class _MyAppState extends State<MyApp> {
 
               return MaterialApp(
                 title: 'LotShare',
+                locale: _themeController.locale,
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
                 theme: ThemeData(
                   colorScheme: lightColorScheme,
                   useMaterial3: true,
@@ -128,23 +138,30 @@ class AppThemeController extends ChangeNotifier {
     _useDynamicColor = _prefs.getBool(_useDynamicColorKey) ?? true;
     _textScale = _prefs.getDouble(_textScaleKey) ?? 1.0;
     _useGlassEffect = _prefs.getBool(_useGlassEffectKey) ?? false;
+    _localeCode = _prefs.getString(_localeKey) ?? 'system';
+    _locale = _decodeLocale(_localeCode);
   }
 
   static const String _themeModeKey = 'settings_theme_mode';
   static const String _useDynamicColorKey = 'settings_use_dynamic_color';
   static const String _textScaleKey = 'settings_text_scale';
   static const String _useGlassEffectKey = 'settings_use_glass_effect';
+  static const String _localeKey = 'settings_locale';
 
   final SharedPreferences _prefs;
   ThemeMode _themeMode = ThemeMode.system;
   bool _useDynamicColor = true;
   double _textScale = 1.0;
   bool _useGlassEffect = false;
+  String _localeCode = 'system';
+  Locale? _locale;
 
   ThemeMode get themeMode => _themeMode;
   bool get useDynamicColor => _useDynamicColor;
   double get textScale => _textScale;
   bool get useGlassEffect => _useGlassEffect;
+  Locale? get locale => _locale;
+  String get localeCode => _localeCode;
 
   void setThemeMode(ThemeMode mode) {
     if (_themeMode == mode) return;
@@ -172,6 +189,28 @@ class AppThemeController extends ChangeNotifier {
     _useGlassEffect = value;
     _prefs.setBool(_useGlassEffectKey, value);
     notifyListeners();
+  }
+
+  void setLocaleCode(String code) {
+    if (_localeCode == code) return;
+    _localeCode = code;
+    _locale = _decodeLocale(code);
+    _prefs.setString(_localeKey, code);
+    notifyListeners();
+  }
+
+  Locale? _decodeLocale(String code) {
+    switch (code) {
+      case 'en':
+        return const Locale('en');
+      case 'zh_TW':
+        return const Locale('zh', 'TW');
+      case 'zh':
+        return const Locale('zh');
+      case 'system':
+      default:
+        return null;
+    }
   }
 }
 
@@ -284,31 +323,31 @@ class _MainNavigationState extends State<MainNavigation> {
           _buildDestination(
             Icons.explore_outlined,
             Icons.explore,
-            '探索',
+            context.l10n.tr('nav_explore'),
             0,
           ),
           _buildDestination(
             Icons.list_outlined,
             Icons.list,
-            '列表',
+            context.l10n.tr('nav_list'),
             1,
           ),
           _buildDestination(
             Icons.add_circle_outline,
             Icons.add_circle,
-            '发布',
+            context.l10n.tr('nav_publish'),
             2,
           ),
           _buildDestination(
             Icons.favorite_outline,
             Icons.favorite,
-            '收藏',
+            context.l10n.tr('nav_favorites'),
             3,
           ),
           _buildDestination(
             Icons.person_outline,
             Icons.person,
-            '我的',
+            context.l10n.tr('nav_profile'),
             4,
           ),
         ],

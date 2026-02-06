@@ -4,6 +4,7 @@ import '../main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/glass_widgets.dart';
 import '../utils/map_launcher.dart';
+import '../l10n/app_localizations.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -50,17 +51,18 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
     final themeController = AppThemeScope.of(context);
     final useGlass = themeController.useGlassEffect;
 
     return Scaffold(
       appBar: useGlass
-          ? const GlassAppBar(
-              title: Text('设置'),
+          ? GlassAppBar(
+              title: Text(l10n.tr('title_settings')),
               centerTitle: true,
             )
           : AppBar(
-              title: const Text('设置'),
+              title: Text(l10n.tr('title_settings')),
               centerTitle: true,
             ),
       body: SafeArea(
@@ -70,15 +72,15 @@ class _SettingsPageState extends State<SettingsPage> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
-                  _SectionHeader(title: '通用'),
+                  _SectionHeader(title: l10n.tr('label_general')),
                   _SettingsTile(
                     icon: Icons.translate,
-                    title: '语言设置',
+                    title: l10n.tr('label_language'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '简体中文',
+                          _languageLabel(themeController, l10n),
                           style: TextStyle(color: colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 6),
@@ -89,15 +91,15 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                     onTap: () {
-                      _showToast(context, '语言设置暂未开放');
+                      _showLanguageSheet(themeController, l10n, useGlass);
                     },
                   ),
                   _SettingsTile(
                     icon: Icons.delete_outline,
-                    title: '清除缓存',
+                    title: l10n.tr('label_clear_cache'),
                     subtitle: _lastCacheClearAt == null
-                        ? '上次清理：暂无记录'
-                        : '上次清理：${_formatDateTime(_lastCacheClearAt!)}',
+                        ? l10n.tr('label_last_clear_none')
+                        : '${l10n.tr('label_last_clear_prefix')}${_formatDateTime(_lastCacheClearAt!)}',
                     trailing: Text(
                       '124 MB',
                       style: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -110,20 +112,21 @@ class _SettingsPageState extends State<SettingsPage> {
                         _lastCacheClearAtKey,
                         _lastCacheClearAt!.millisecondsSinceEpoch,
                       );
-                      _showToast(context, '缓存已清理');
+                      _showToast(context, l10n.tr('label_cache_cleared'));
                     },
                   ),
                   _SettingsTile(
                     icon: Icons.map_outlined,
-                    title: '默认地图',
-                    subtitle: '用于导航时优先打开的地图',
+                    title: l10n.tr('label_default_map'),
+                    subtitle: l10n.tr('label_default_map_desc'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           _preferredMapId == null
-                              ? '未设置'
+                              ? l10n.tr('label_not_set')
                               : MapLauncher.displayNameForId(
+                                  context,
                                   _preferredMapId!,
                                 ),
                           style: TextStyle(
@@ -151,31 +154,31 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                   ),
                   const SizedBox(height: 8),
-                  _SectionHeader(title: '个性化'),
+                  _SectionHeader(title: l10n.tr('label_personalization')),
                   _SettingsTile(
                     icon: Icons.brightness_6_outlined,
-                    title: '主题模式',
-                    subtitle: '系统 / 浅色 / 深色',
+                    title: l10n.tr('label_theme_mode'),
+                    subtitle: l10n.tr('label_theme_mode_desc'),
                     trailing: _buildThemeModeChip(themeController.themeMode),
                     onTap: () {},
                   ),
                   _SettingsPanel(
                     child: SegmentedButton<ThemeMode>(
-                      segments: const [
+                      segments: [
                         ButtonSegment(
                           value: ThemeMode.system,
-                          label: Text('系统'),
-                          icon: Icon(Icons.settings_suggest_outlined),
+                          label: Text(l10n.tr('label_theme_system')),
+                          icon: const Icon(Icons.settings_suggest_outlined),
                         ),
                         ButtonSegment(
                           value: ThemeMode.light,
-                          label: Text('浅色'),
-                          icon: Icon(Icons.light_mode_outlined),
+                          label: Text(l10n.tr('label_theme_light')),
+                          icon: const Icon(Icons.light_mode_outlined),
                         ),
                         ButtonSegment(
                           value: ThemeMode.dark,
-                          label: Text('深色'),
-                          icon: Icon(Icons.dark_mode_outlined),
+                          label: Text(l10n.tr('label_theme_dark')),
+                          icon: const Icon(Icons.dark_mode_outlined),
                         ),
                       ],
                       selected: {themeController.themeMode},
@@ -187,8 +190,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   _SettingsTile(
                     icon: Icons.palette_outlined,
-                    title: '动态取色',
-                    subtitle: '根据壁纸颜色自动调整应用主题（需系统支持）',
+                    title: l10n.tr('label_dynamic_color'),
+                    subtitle: l10n.tr('label_dynamic_color_desc'),
                     trailing: Switch(
                       value: themeController.useDynamicColor,
                       onChanged: (value) {
@@ -203,8 +206,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   _SettingsTile(
                     icon: Icons.blur_on_outlined,
-                    title: '磨砂玻璃',
-                    subtitle: '顶部/底部栏显示玻璃效果',
+                    title: l10n.tr('label_glass_effect'),
+                    subtitle: l10n.tr('label_glass_desc'),
                     trailing: Switch(
                       value: themeController.useGlassEffect,
                       onChanged: (value) {
@@ -219,10 +222,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   _SettingsTile(
                     icon: Icons.text_fields,
-                    title: '字体大小',
+                    title: l10n.tr('label_text_size'),
                     subtitle: themeController.textScale == 1.0
-                        ? '标准'
-                        : '当前 ${themeController.textScale.toStringAsFixed(1)}x',
+                        ? l10n.tr('label_text_size_standard')
+                        : '${l10n.tr('label_text_size_current')} ${themeController.textScale.toStringAsFixed(1)}x',
                     trailing: Text(
                       themeController.textScale.toStringAsFixed(1),
                       style: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -241,73 +244,79 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
                     ),
                   ),
+                //  const SizedBox(height: 8),
+                 // _SectionHeader(title: l10n.tr('label_notifications')),
+                 //  _SettingsTile(
+                 //    icon: Icons.notifications_outlined,
+                 //    title: l10n.tr('label_push_notifications'),
+                 //    subtitle: l10n.tr('label_push_desc'),
+                 //    trailing: Switch(
+                 //      value: _notificationsEnabled,
+                 //      onChanged: (value) {
+                 //        setState(() {
+                 //          _notificationsEnabled = value;
+                 //        });
+                 //        _prefs?.setBool(_notificationsKey, value);
+                 //      },
+                 //    ),
+                 //    onTap: () {
+                 //      setState(() {
+                 //        _notificationsEnabled = !_notificationsEnabled;
+                 //      });
+                 //      _prefs?.setBool(_notificationsKey, _notificationsEnabled);
+                 //    },
+                 //  ),
+                 // const SizedBox(height: 8),
+                 // _SectionHeader(title: l10n.tr('label_privacy_permissions')),
+                 //  _SettingsTile(
+                 //    icon: Icons.location_on_outlined,
+                 //    title: l10n.tr('label_location_permission'),
+                 //    subtitle: l10n.tr('label_location_permission_desc'),
+                 //    trailing: Icon(
+                 //      Icons.chevron_right,
+                 //      color: colorScheme.onSurfaceVariant,
+                 //    ),
+                 //    onTap: () {
+                 //      _showToast(
+                 //        context,
+                 //        l10n.tr('label_location_permission_unavailable'),
+                 //      );
+                 //    },
+                 //  ),
+                 //  _SettingsTile(
+                 //    icon: Icons.policy_outlined,
+                 //    title: l10n.tr('label_privacy_policy'),
+                 //    trailing: Icon(
+                 //      Icons.chevron_right,
+                 //      color: colorScheme.onSurfaceVariant,
+                 //    ),
+                 //    onTap: () {
+                 //      _showToast(
+                 //        context,
+                 //        l10n.tr('label_privacy_policy_pending'),
+                 //      );
+                 //    },
+                 //  ),
                   const SizedBox(height: 8),
-                  _SectionHeader(title: '通知'),
-                  _SettingsTile(
-                    icon: Icons.notifications_outlined,
-                    title: '推送通知',
-                    subtitle: '重要提醒、附近新增卫生间',
-                    trailing: Switch(
-                      value: _notificationsEnabled,
-                      onChanged: (value) {
-                        setState(() {
-                          _notificationsEnabled = value;
-                        });
-                        _prefs?.setBool(_notificationsKey, value);
-                      },
-                    ),
-                    onTap: () {
-                      setState(() {
-                        _notificationsEnabled = !_notificationsEnabled;
-                      });
-                      _prefs?.setBool(_notificationsKey, _notificationsEnabled);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  _SectionHeader(title: '隐私与权限'),
-                  _SettingsTile(
-                    icon: Icons.location_on_outlined,
-                    title: '位置权限',
-                    subtitle: '使用中 · 仅在使用应用时',
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    onTap: () {
-                      _showToast(context, '位置权限设置暂未开放');
-                    },
-                  ),
-                  _SettingsTile(
-                    icon: Icons.policy_outlined,
-                    title: '隐私政策',
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    onTap: () {
-                      _showToast(context, '隐私政策页面待接入');
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  _SectionHeader(title: '账号与安全'),
+                  _SectionHeader(title: l10n.tr('label_account_security')),
                   _SettingsTile(
                     icon: Icons.logout,
-                    title: '退出登录',
-                    subtitle: '退出当前账号',
+                    title: l10n.tr('label_logout'),
+                    subtitle: l10n.tr('label_logout_desc'),
                     trailing: Icon(
                       Icons.chevron_right,
                       color: colorScheme.onSurfaceVariant,
                     ),
                     titleColor: colorScheme.error,
                     onTap: () {
-                      _showToast(context, '已退出登录');
+                      _showToast(context, l10n.tr('label_logged_out'));
                     },
                   ),
                   const SizedBox(height: 8),
-                  _SectionHeader(title: '关于'),
+                  _SectionHeader(title: l10n.tr('label_about')),
                   _SettingsTile(
                     icon: Icons.info_outline,
-                    title: '关于',
+                    title: l10n.tr('label_about'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -346,6 +355,87 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  String _languageLabel(AppThemeController controller, AppLocalizations l10n) {
+    switch (controller.localeCode) {
+      case 'en':
+        return l10n.tr('label_language_en');
+      case 'zh_TW':
+        return l10n.tr('label_language_zh_hant');
+      case 'zh':
+        return l10n.tr('label_language_zh_hans');
+      case 'system':
+      default:
+        return l10n.tr('label_language_system');
+    }
+  }
+
+  void _showLanguageSheet(
+    AppThemeController controller,
+    AppLocalizations l10n,
+    bool useGlass,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: useGlass ? Colors.transparent : null,
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        final options = <Map<String, String>>[
+          {'code': 'system', 'label': l10n.tr('label_language_system')},
+          {'code': 'en', 'label': l10n.tr('label_language_en')},
+          {'code': 'zh', 'label': l10n.tr('label_language_zh_hans')},
+          {'code': 'zh_TW', 'label': l10n.tr('label_language_zh_hant')},
+        ];
+        final content = Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (useGlass)
+                Container(
+                  width: 44,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: colorScheme.onSurfaceVariant.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              if (useGlass) const SizedBox(height: 12),
+              ...options.map((option) {
+                final code = option['code']!;
+                final label = option['label']!;
+                final isSelected = controller.localeCode == code;
+                return ListTile(
+                  leading: Icon(
+                    isSelected ? Icons.check_circle : Icons.circle_outlined,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(label),
+                  onTap: () {
+                    controller.setLocaleCode(code);
+                    Navigator.pop(context);
+                  },
+                );
+              }),
+            ],
+          ),
+        );
+        if (!useGlass) return content;
+        return GlassSurface(
+          blur: 24,
+          opacity: 0.78,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: colorScheme.outlineVariant.withOpacity(0.6),
+          ),
+          child: content,
+        );
+      },
+    );
+  }
+
   String _formatDateTime(DateTime time) {
     final two = (int value) => value.toString().padLeft(2, '0');
     return '${time.year}-${two(time.month)}-${two(time.day)} '
@@ -356,13 +446,13 @@ class _SettingsPageState extends State<SettingsPage> {
     String label;
     switch (mode) {
       case ThemeMode.light:
-        label = '浅色';
+        label = context.l10n.tr('label_theme_light');
         break;
       case ThemeMode.dark:
-        label = '深色';
+        label = context.l10n.tr('label_theme_dark');
         break;
       case ThemeMode.system:
-        label = '系统';
+        label = context.l10n.tr('label_theme_system');
         break;
     }
     return Text(
@@ -504,7 +594,7 @@ class _FooterBadge extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '为美好的世界献上祝福！',
+            context.l10n.tr('label_about_footer'),
             style: TextStyle(
               fontSize: 12,
               color: colorScheme.onSurfaceVariant,

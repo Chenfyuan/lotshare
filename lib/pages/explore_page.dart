@@ -15,6 +15,7 @@ import '../widgets/skeleton.dart';
 import '../widgets/glass_widgets.dart';
 import '../widgets/app_toast.dart';
 import '../utils/map_launcher.dart';
+import '../l10n/app_localizations.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -23,10 +24,12 @@ class ExplorePage extends StatefulWidget {
   State<ExplorePage> createState() => _ExplorePageState();
 }
 
-class _ExplorePageState extends State<ExplorePage> {
+class _ExplorePageState extends State<ExplorePage>
+    with SingleTickerProviderStateMixin {
   // 视觉参数（搜索栏圆角、底部面板初始高度）
   static const double _searchBarRadius = 28;
   static const double _sheetInitialSize = 0.28;
+  static const double _topBarHeight = 40;
 
   // 当前筛选条件
   String _selectedFilter = '免费';
@@ -49,6 +52,7 @@ class _ExplorePageState extends State<ExplorePage> {
   // 数据服务与状态
   final LocationService _locationService = LocationService();
   final AmapSearchService _searchService = AmapSearchService();
+  final AmapWeatherService _weatherService = AmapWeatherService();
   List<Location> _locations = [];
   bool _isLoading = true;
   String? _errorMessage;
@@ -61,6 +65,16 @@ class _ExplorePageState extends State<ExplorePage> {
   LatLng? _lastKnownLocation;
   DateTime? _lastLocationAt;
   String? _currentLocationLabel;
+  String? _currentCityCode;
+  String? _currentCityName;
+  AmapWeatherInfo? _weatherInfo;
+  bool _isWeatherLoading = false;
+  DateTime? _lastWeatherAt;
+  final LayerLink _weatherLink = LayerLink();
+  OverlayEntry? _weatherOverlay;
+  AnimationController? _weatherOverlayController;
+  Animation<double>? _weatherOverlayOpacity;
+  Animation<double>? _weatherOverlayScale;
   Offset? _lastTapPosition;
   bool _isSearching = false;
   String? _searchError;
@@ -83,6 +97,7 @@ class _ExplorePageState extends State<ExplorePage> {
   static const double defaultLatitude = 31.230416;
   static const double defaultLongitude = 121.473701;
   static const double defaultZoom = 15.0;
+  static const Duration _weatherCacheDuration = Duration(minutes: 10);
 
   bool get _isLocationPlatformSupported =>
       !kIsWeb &&
@@ -106,6 +121,8 @@ class _ExplorePageState extends State<ExplorePage> {
     _sheetExtent.dispose();
     _cameraMoveDebounce?.cancel();
     _initialLocateRetry?.cancel();
+    _removeWeatherOverlay(immediate: true);
+    _weatherOverlayController?.dispose();
     super.dispose();
   }
 
@@ -181,6 +198,7 @@ class _ExplorePageState extends State<ExplorePage> {
           return Stack(
             children: [
               _buildMapView(),
+              _buildWeatherChip(),
               _buildTopBar(),
               _buildMyLocationButton(bodyHeight),
               _buildBottomSheet(filteredLocations),
@@ -257,6 +275,78 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  Widget _buildWeatherChip() {
+    final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+    final top = MediaQuery.of(context).padding.top + 8;
+    final label = _weatherLabel(context);
+    final icon = _weatherIcon(_weatherInfo?.weather);
+    final chipChild = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: colorScheme.primary),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final decorated = useGlass
+        ? GlassSurface(
+            blur: 20,
+            opacity: 0.75,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withOpacity(0.6),
+            ),
+            child: chipChild,
+          )
+        : Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withOpacity(0.6),
+              ),
+            ),
+            child: chipChild,
+          );
+
+    return Positioned(
+      top: top,
+      left: 16,
+      child: Material(
+        color: Colors.transparent,
+        child: CompositedTransformTarget(
+          link: _weatherLink,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: _isWeatherLoading ? null : _toggleWeatherOverlay,
+            onLongPress:
+                _isWeatherLoading ? null : () => _requestWeather(force: true),
+            child: SizedBox(
+              height: _topBarHeight,
+              child: decorated,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _runPresetSearch(
     _SearchPreset preset, {
     LatLng? center,
@@ -278,6 +368,9 @@ class _ExplorePageState extends State<ExplorePage> {
       keywords: preset.keywords,
       latitude: fallbackCenter.latitude,
       longitude: fallbackCenter.longitude,
+      errorLabel: context.l10n.tr('label_search_failed'),
+      emptyNameLabel: context.l10n.tr('label_unknown_place'),
+      emptyAddressLabel: context.l10n.tr('label_unknown_address'),
     );
     if (response.success &&
         (response.data == null || response.data!.isEmpty) &&
@@ -288,6 +381,9 @@ class _ExplorePageState extends State<ExplorePage> {
           keywords: fallback,
           latitude: fallbackCenter.latitude,
           longitude: fallbackCenter.longitude,
+          errorLabel: context.l10n.tr('label_search_failed'),
+          emptyNameLabel: context.l10n.tr('label_unknown_place'),
+          emptyAddressLabel: context.l10n.tr('label_unknown_address'),
         );
       }
     }
@@ -305,7 +401,7 @@ class _ExplorePageState extends State<ExplorePage> {
           _fitSearchResults();
         }
       } else {
-        _searchError = response.message ?? '搜索失败';
+        _searchError = context.l10n.tr('label_search_failed');
         _searchResults = [];
       }
     });
@@ -359,7 +455,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _buildFilterChip(String label, bool isSelected) {
     final colorScheme = Theme.of(context).colorScheme;
     return FilterChip(
-      label: Text(label),
+      label: Text(_filterLabel(label, context)),
       selected: isSelected,
       onSelected: (selected) {
         setState(() {
@@ -387,7 +483,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final colorScheme = Theme.of(context).colorScheme;
     final isSelected = _activePreset?.label == preset.label;
     return ChoiceChip(
-      label: Text(preset.label),
+      label: Text(_presetLabel(preset, context)),
       selected: isSelected,
       onSelected: (_) => _runPresetSearch(preset),
       showCheckmark: false,
@@ -405,14 +501,54 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  String _presetLabel(_SearchPreset preset, BuildContext context) {
+    final l10n = context.l10n;
+    switch (preset.label) {
+      case '附近厕所':
+        return l10n.tr('preset_nearby');
+      case '母婴室':
+        return l10n.tr('preset_mother');
+      case '无障碍':
+        return l10n.tr('preset_accessible');
+      case '24小时':
+        return l10n.tr('preset_24h');
+      case '有纸巾':
+        return l10n.tr('preset_tissue');
+      case '有热水':
+        return l10n.tr('preset_hot_water');
+      case '免费':
+        return l10n.tr('preset_free');
+      default:
+        return preset.label;
+    }
+  }
+
+  String _filterLabel(String label, BuildContext context) {
+    final l10n = context.l10n;
+    switch (label) {
+      case '免费':
+        return l10n.tr('preset_free');
+      case '有纸巾':
+        return l10n.tr('preset_tissue');
+      case '无障碍':
+        return l10n.tr('preset_accessible');
+      case '24小时':
+        return l10n.tr('preset_24h');
+      default:
+        return label;
+    }
+  }
+
   Widget _buildPresetMenu() {
     final colorScheme = Theme.of(context).colorScheme;
-    final selectedLabel = _activePreset?.label ?? '类型';
+    final selectedLabel =
+        _presetLabel(_activePreset ?? _defaultPreset, context);
     final shortLabel = selectedLabel.length > 4
         ? '${selectedLabel.substring(0, 4)}…'
         : selectedLabel;
     final useGlass = AppThemeScope.of(context).useGlassEffect;
     final menuRadius = BorderRadius.circular(18);
+    final pillRadius = BorderRadius.circular(999);
     return Align(
       alignment: Alignment.centerLeft,
       child: MenuAnchor(
@@ -431,16 +567,58 @@ class _ExplorePageState extends State<ExplorePage> {
           ),
         ),
         builder: (context, controller, child) {
-          return FilledButton.tonalIcon(
-            onPressed: () {
-              controller.isOpen ? controller.close() : controller.open();
-            },
-            icon: const Icon(Icons.tune),
-            label: Text(shortLabel),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: menuRadius,
+          final triggerChild = Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.tune,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  shortLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          );
+          final decorated = useGlass
+              ? GlassSurface(
+                  blur: 20,
+                  opacity: 0.75,
+                  borderRadius: pillRadius,
+                  border: Border.all(
+                    color: colorScheme.outlineVariant.withOpacity(0.6),
+                  ),
+                  child: triggerChild,
+                )
+              : Container(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHigh,
+                    borderRadius: pillRadius,
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withOpacity(0.6),
+                    ),
+                  ),
+                  child: triggerChild,
+                );
+          return SizedBox(
+            height: _topBarHeight,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: pillRadius,
+                onTap: () {
+                  controller.isOpen ? controller.close() : controller.open();
+                },
+                child: decorated,
               ),
             ),
           );
@@ -481,7 +659,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   : colorScheme.onSurfaceVariant,
             ),
             onPressed: () => _runPresetSearch(preset),
-            child: Text(preset.label),
+            child: Text(_presetLabel(preset, context)),
           ),
         );
       }).toList(),
@@ -528,7 +706,9 @@ class _ExplorePageState extends State<ExplorePage> {
     final isSearchMode = _searchQuery.isNotEmpty;
     final isLoading = isSearchMode ? _isSearching : _isLoading;
     final errorMessage = isSearchMode ? _searchError : _errorMessage;
-    final emptyText = isSearchMode ? '暂无搜索结果' : '暂无可用洗手间';
+    final emptyText = isSearchMode
+        ? context.l10n.tr('label_no_search_results')
+        : context.l10n.tr('label_no_toilets_available');
     final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Positioned.fill(
       child: NotificationListener<DraggableScrollableNotification>(
@@ -586,7 +766,9 @@ class _ExplorePageState extends State<ExplorePage> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            isSearchMode ? _nearestTitleText() : '附近洗手间',
+                            isSearchMode
+                                ? _nearestTitleText()
+                                : context.l10n.tr('label_nearby_toilets'),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -642,7 +824,7 @@ class _ExplorePageState extends State<ExplorePage> {
                                         center: _userLocation,
                                       )
                                   : _loadLocations,
-                              child: const Text('重试'),
+                              child: Text(context.l10n.tr('label_retry')),
                             ),
                           ],
                         ),
@@ -702,7 +884,8 @@ class _ExplorePageState extends State<ExplorePage> {
                                                 selected.rating > 0
                                                     ? selected.rating
                                                         .toStringAsFixed(1)
-                                                    : '暂无评分',
+                                                    : context.l10n
+                                                        .tr('label_no_rating'),
                                                 style: const TextStyle(
                                                   fontSize: 14,
                                                   fontWeight: FontWeight.w600,
@@ -717,7 +900,8 @@ class _ExplorePageState extends State<ExplorePage> {
                                         children: [
                                           Text(
                                             selected.openingHours ??
-                                                '营业时间未知',
+                                                context.l10n
+                                                    .tr('label_business_hours_unknown'),
                                             style: TextStyle(
                                               fontSize: 14,
                                               color:
@@ -818,7 +1002,9 @@ class _ExplorePageState extends State<ExplorePage> {
                                         : () => _openSystemNavigation(selected),
                                     icon:
                                         const Icon(Icons.navigation, size: 18),
-                                    label: const Text('开始导航'),
+                                    label: Text(
+                                      context.l10n.tr('label_start_navigation'),
+                                    ),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: colorScheme.primary,
                                       foregroundColor: colorScheme.onPrimary,
@@ -866,7 +1052,11 @@ class _ExplorePageState extends State<ExplorePage> {
                                           ),
                                         ),
                                         label: Text(
-                                          isFavorite ? '取消收藏' : '收藏',
+                                          isFavorite
+                                              ? context.l10n
+                                                  .tr('label_unfavorite')
+                                              : context.l10n
+                                                  .tr('label_favorite'),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -904,7 +1094,7 @@ class _ExplorePageState extends State<ExplorePage> {
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                    label: const Text('评价'),
+                                    label: Text(context.l10n.tr('label_review')),
                                   ),
                                 ),
                               ],
@@ -924,7 +1114,11 @@ class _ExplorePageState extends State<ExplorePage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                           child: Text(
-                            isSearchMode ? '附近推荐' : '附近推荐',
+                            isSearchMode
+                                ? context.l10n
+                                    .tr('label_nearby_recommendations')
+                                : context.l10n
+                                    .tr('label_nearby_recommendations'),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -1005,7 +1199,9 @@ class _ExplorePageState extends State<ExplorePage> {
                                                 Expanded(
                                                   child: Text(
                                                     location.openingHours ??
-                                                        '营业时间未知',
+                                                        context.l10n.tr(
+                                                          'label_business_hours_unknown',
+                                                        ),
                                                     style: TextStyle(
                                                       fontSize: 12,
                                                       color: colorScheme
@@ -1029,7 +1225,8 @@ class _ExplorePageState extends State<ExplorePage> {
                                                   location.rating > 0
                                                       ? location.rating
                                                           .toStringAsFixed(1)
-                                                      : '暂无评分',
+                                                      : context.l10n
+                                                          .tr('label_no_rating'),
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color: colorScheme
@@ -1083,7 +1280,8 @@ class _ExplorePageState extends State<ExplorePage> {
                                             onPressed: () =>
                                                 _openSystemNavigation(
                                                     location),
-                                            tooltip: '一键导航',
+                                            tooltip: context.l10n
+                                                .tr('label_one_tap_nav'),
                                           ),
                                         ],
                                       ),
@@ -1150,7 +1348,7 @@ class _ExplorePageState extends State<ExplorePage> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
-                  '高德地图',
+                  context.l10n.tr('label_amap'),
                   style: TextStyle(
                     fontSize: 11,
                     color: colorScheme.onSurfaceVariant,
@@ -1253,12 +1451,12 @@ class _ExplorePageState extends State<ExplorePage> {
   String _nearestTitleText() {
     if (_currentLocationLabel != null &&
         _currentLocationLabel!.trim().isNotEmpty) {
-      return '距离${_shortenLocationLabel(_currentLocationLabel!)}最近的洗手间';
+      return '${context.l10n.tr('label_nearest_toilet_prefix')}${_shortenLocationLabel(_currentLocationLabel!)}${context.l10n.tr('label_nearest_toilet_suffix')}';
     }
     if (_userLocation != null) {
-      return '距离当前位置最近的洗手间';
+      return context.l10n.tr('label_nearest_toilet_current');
     }
-    return '距离当前位置最近的洗手间（使用默认位置）';
+    return context.l10n.tr('label_nearest_toilet_default');
   }
 
   Widget _buildFallbackThumbnail(ColorScheme colorScheme, double size) {
@@ -1396,7 +1594,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       await _openSystemNavigation(location);
                     },
                     icon: const Icon(Icons.navigation),
-                    label: const Text('开始导航'),
+                label: Text(context.l10n.tr('label_start_navigation')),
                   ),
                 ],
               ),
@@ -1514,7 +1712,11 @@ class _ExplorePageState extends State<ExplorePage> {
                   size: 18,
                   color: isFavorite ? colorScheme.error : null,
                 ),
-                label: Text(isFavorite ? '取消收藏' : '收藏'),
+                label: Text(
+                  isFavorite
+                      ? context.l10n.tr('label_unfavorite')
+                      : context.l10n.tr('label_favorite'),
+                ),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   shape: const RoundedRectangleBorder(
@@ -1544,7 +1746,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   );
                 },
                 icon: const Icon(Icons.rate_review_outlined, size: 18),
-                label: const Text('评价'),
+                label: Text(context.l10n.tr('label_review')),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   shape: const RoundedRectangleBorder(
@@ -1615,7 +1817,11 @@ class _ExplorePageState extends State<ExplorePage> {
         }
       });
     }
-    _showToast(response.message ?? (isFavorite ? '已取消收藏' : '已加入收藏'));
+    _showToast(
+      isFavorite
+          ? context.l10n.tr('label_favorite_removed')
+          : context.l10n.tr('label_favorite_added'),
+    );
   }
 
   Future<LatLng?> _requestCurrentLocation({required bool showErrors}) async {
@@ -1642,7 +1848,7 @@ class _ExplorePageState extends State<ExplorePage> {
       _moveCameraTo(target, zoom: 16, suppressAutoSearch: true);
       return target;
     } catch (_) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
       return null;
     } finally {
       if (mounted) {
@@ -1657,7 +1863,7 @@ class _ExplorePageState extends State<ExplorePage> {
     // 权限检查与申请
     final serviceStatus = await Permission.location.serviceStatus;
     if (!serviceStatus.isEnabled) {
-      if (showErrors) _showToast('定位服务未开启');
+      if (showErrors) _showToast(context.l10n.tr('label_location_service_off'));
       return false;
     }
 
@@ -1666,11 +1872,15 @@ class _ExplorePageState extends State<ExplorePage> {
       status = await Permission.location.request();
     }
     if (status.isPermanentlyDenied) {
-      if (showErrors) _showToast('定位权限被永久拒绝，请在系统设置中开启');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_permanent'));
+      }
       return false;
     }
     if (!status.isGranted) {
-      if (showErrors) _showToast('定位权限被拒绝');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_denied'));
+      }
       return false;
     }
     return true;
@@ -1679,7 +1889,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Future<bool> _ensureLocationReady({required bool showErrors}) async {
     // 定位插件初始化（仅执行一次）
     if (!_isLocationPlatformSupported) {
-      if (showErrors) _showToast('当前平台不支持定位');
+      if (showErrors) _showToast(context.l10n.tr('label_platform_not_supported'));
       return false;
     }
     final allowed = await _ensureLocationPermission(showErrors: showErrors);
@@ -1687,7 +1897,7 @@ class _ExplorePageState extends State<ExplorePage> {
     if (_locationInitialized) return true;
     final ok = await _locationPlugin.initialize();
     if (!ok && showErrors) {
-      _showToast('定位初始化失败');
+      _showToast(context.l10n.tr('label_location_init_failed'));
     }
     _locationInitialized = ok;
     return ok;
@@ -1700,7 +1910,7 @@ class _ExplorePageState extends State<ExplorePage> {
 
     final loc = await _locationPlugin.getLocation();
     if (loc == null) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
       return null;
     }
     final data = loc.toMapForPlatform();
@@ -1712,7 +1922,9 @@ class _ExplorePageState extends State<ExplorePage> {
       if (showErrors) {
         final info = errorInfo is String ? errorInfo : null;
         _showToast(
-          info != null && info.isNotEmpty ? info : '定位失败，请稍后重试',
+          info != null && info.isNotEmpty
+              ? info
+              : context.l10n.tr('label_location_failed'),
         );
       }
       return null;
@@ -1726,17 +1938,21 @@ class _ExplorePageState extends State<ExplorePage> {
     final String? aoiName = data['aoiName'] as String?;
     final String? street = data['street'] as String?;
     final String? streetNum = data['streetNum'] as String?;
-    final String? district = data['district'] as String?;
-    final String? city = data['city'] as String?;
-    final String? province = data['province'] as String?;
+    final String? district = data['district']?.toString();
+    final String? city = data['city']?.toString();
+    final String? cityCode = data['cityCode']?.toString();
+    final String? adCode = data['adCode']?.toString();
+    final String? province = data['province']?.toString();
     final double? lat = (latValue is num) ? latValue.toDouble() : null;
     final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
     if (lat == null || lng == null) {
-      if (showErrors) _showToast('定位失败，请稍后重试');
+      if (showErrors) _showToast(context.l10n.tr('label_location_failed'));
       return null;
     }
     if (mounted) {
       setState(() {
+        _currentCityCode = adCode ?? cityCode;
+        _currentCityName = city ?? province ?? district;
         _currentLocationLabel = _buildAddressText(
           address: address,
           description: description,
@@ -1752,6 +1968,7 @@ class _ExplorePageState extends State<ExplorePage> {
         );
       });
     }
+    _requestWeather();
     return LatLng(lat, lng);
   }
 
@@ -1760,6 +1977,321 @@ class _ExplorePageState extends State<ExplorePage> {
     final last = _lastLocationAt;
     if (last == null) return false;
     return DateTime.now().difference(last) < const Duration(seconds: 5);
+  }
+
+  Future<void> _requestWeather({bool force = false}) async {
+    if (!mounted) return;
+    final cityKey = (_currentCityCode != null && _currentCityCode!.isNotEmpty)
+        ? _currentCityCode!
+        : (_currentCityName ?? '');
+    if (cityKey.isEmpty) return;
+    if (_isWeatherLoading) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastWeatherAt != null &&
+        now.difference(_lastWeatherAt!) < _weatherCacheDuration) {
+      return;
+    }
+    setState(() {
+      _isWeatherLoading = true;
+    });
+    final response = await _weatherService.fetchLiveWeather(
+      city: cityKey,
+      errorLabel: context.l10n.tr('label_weather_failed'),
+      emptyLabel: context.l10n.tr('label_weather_unavailable'),
+    );
+    if (!mounted) return;
+    if (response.success && response.data != null) {
+      final data = response.data!;
+      setState(() {
+        _weatherInfo = data;
+        _lastWeatherAt = DateTime.now();
+        _isWeatherLoading = false;
+      });
+      return;
+    }
+    setState(() {
+      _isWeatherLoading = false;
+    });
+  }
+
+  String _weatherLabel(BuildContext context) {
+    if (_isWeatherLoading) {
+      return context.l10n.tr('label_weather_loading');
+    }
+    final parts = <String>[];
+    final info = _weatherInfo;
+    final city = (info != null && info.city.isNotEmpty)
+        ? info.city
+        : (_currentCityName ?? '');
+    if (city != null && city.isNotEmpty) {
+      parts.add(city);
+    }
+    if (info != null && info.temperature.isNotEmpty) {
+      parts.add('${info.temperature}°');
+    }
+    if (info != null && info.weather.isNotEmpty) {
+      parts.add(info.weather);
+    }
+    if (parts.isEmpty) {
+      return context.l10n.tr('label_weather_unavailable');
+    }
+    return parts.join(' · ');
+  }
+
+  IconData _weatherIcon(String? weather) {
+    if (weather == null || weather.isEmpty) return Icons.cloud_outlined;
+    if (weather.contains('雷')) return Icons.bolt;
+    if (weather.contains('雾') || weather.contains('霾')) {
+      return Icons.blur_on;
+    }
+    if (weather.contains('雪')) return Icons.ac_unit;
+    if (weather.contains('雨')) return Icons.umbrella;
+    if (weather.contains('晴')) return Icons.wb_sunny_outlined;
+    if (weather.contains('阴') || weather.contains('云')) {
+      return Icons.cloud;
+    }
+    return Icons.cloud_outlined;
+  }
+
+  void _toggleWeatherOverlay() {
+    if (_weatherOverlay != null) {
+      _removeWeatherOverlay();
+    } else {
+      _showWeatherOverlay();
+    }
+  }
+
+  void _showWeatherOverlay() {
+    final info = _weatherInfo;
+    if (info == null) return;
+    _ensureWeatherOverlayController();
+    _weatherOverlayController!.stop();
+    _weatherOverlayController!.value = 0;
+
+    _weatherOverlay = OverlayEntry(
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        final useGlass = AppThemeScope.of(context).useGlassEffect;
+        final title =
+            '${info.city.isNotEmpty ? info.city : _currentCityName ?? ''}';
+        final card = Material(
+          color: Colors.transparent,
+          child: ScaleTransition(
+            scale: _weatherOverlayScale!,
+            alignment: Alignment.topLeft,
+            child: FadeTransition(
+              opacity: _weatherOverlayOpacity!,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 220, maxWidth: 280),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: useGlass
+                        ? Colors.transparent
+                        : colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      if (!useGlass)
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.12),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                    ],
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withOpacity(0.6),
+                    ),
+                  ),
+                  child: useGlass
+                      ? GlassSurface(
+                          blur: 24,
+                          opacity: 0.78,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withOpacity(0.6),
+                          ),
+                          child: _buildWeatherOverlayContent(
+                            context,
+                            title,
+                            info,
+                          ),
+                        )
+                      : _buildWeatherOverlayContent(
+                          context,
+                          title,
+                          info,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _removeWeatherOverlay,
+              ),
+            ),
+            CompositedTransformFollower(
+              link: _weatherLink,
+              showWhenUnlinked: false,
+              offset: const Offset(0, _topBarHeight + 6),
+              child: card,
+            ),
+          ],
+        );
+      },
+    );
+
+    Overlay.of(context).insert(_weatherOverlay!);
+    _weatherOverlayController!.forward();
+  }
+
+  Widget _buildWeatherOverlayContent(
+    BuildContext context,
+    String title,
+    AmapWeatherInfo info,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _weatherIcon(info.weather),
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                title.isEmpty
+                    ? context.l10n.tr('label_weather_unavailable')
+                    : title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_condition'),
+            value: info.weather,
+          ),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_temp'),
+            value: info.temperature.isEmpty ? '--' : '${info.temperature}°',
+          ),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_humidity'),
+            value: info.humidity.isEmpty ? '--' : '${info.humidity}%',
+          ),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_wind'),
+            value: _formatWind(info.windDirection, info.windPower),
+          ),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_air_quality'),
+            value: context.l10n.tr('label_weather_aqi_unknown'),
+          ),
+          _buildWeatherDetailRow(
+            context,
+            label: context.l10n.tr('label_weather_report_time'),
+            value: info.reportTime,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _removeWeatherOverlay({bool immediate = false}) {
+    final entry = _weatherOverlay;
+    if (entry == null) return;
+    _weatherOverlay = null;
+    final controller = _weatherOverlayController;
+    if (controller == null || immediate) {
+      entry.remove();
+      return;
+    }
+    if (controller.isAnimating) {
+      controller.stop();
+    }
+    controller.reverse().whenComplete(() {
+      entry.remove();
+    });
+  }
+
+  void _ensureWeatherOverlayController() {
+    if (_weatherOverlayController != null) return;
+    _weatherOverlayController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 140),
+    );
+    _weatherOverlayOpacity = CurvedAnimation(
+      parent: _weatherOverlayController!,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _weatherOverlayScale = Tween<double>(begin: 0.96, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _weatherOverlayController!,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+  }
+
+  Widget _buildWeatherDetailRow(
+    BuildContext context, {
+    required String label,
+    required String value,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? '--' : value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatWind(String direction, String power) {
+    final dir = direction.isEmpty ? '' : direction;
+    final pow = power.isEmpty ? '' : power;
+    if (dir.isEmpty && pow.isEmpty) return '--';
+    if (dir.isEmpty) return pow;
+    if (pow.isEmpty) return dir;
+    return '$dir $pow';
   }
 
   List<Location> _sortLocationsByDistance(
@@ -1841,7 +2373,8 @@ class _ExplorePageState extends State<ExplorePage> {
     if (fallback.isNotEmpty) {
       return fallback.join(' · ');
     }
-    return '纬度 ${latitude.toStringAsFixed(5)} · 经度 ${longitude.toStringAsFixed(5)}';
+    return '${context.l10n.tr('label_latitude')} ${latitude.toStringAsFixed(5)} · '
+        '${context.l10n.tr('label_longitude')} ${longitude.toStringAsFixed(5)}';
   }
 
   String _shortenLocationLabel(String label) {

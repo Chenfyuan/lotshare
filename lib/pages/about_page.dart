@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
 import '../widgets/glass_widgets.dart';
+import '../l10n/app_localizations.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -12,7 +13,7 @@ class AboutPage extends StatelessWidget {
       backgroundColor: Theme.of(context).colorScheme.background,
       appBar: useGlass
           ? GlassAppBar(
-              title: const Text('关于'),
+              title: Text(context.l10n.tr('label_about')),
               centerTitle: true,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -20,7 +21,7 @@ class AboutPage extends StatelessWidget {
               ),
             )
           : AppBar(
-              title: const Text('关于'),
+              title: Text(context.l10n.tr('label_about')),
               centerTitle: true,
               backgroundColor: Theme.of(context).colorScheme.surface,
               elevation: 0,
@@ -123,7 +124,7 @@ class AboutPage extends StatelessWidget {
     return Builder(
       builder: (context) {
         return Text(
-          '版本 v1.0.0',
+          context.l10n.tr('label_about_version'),
           style: TextStyle(
             fontSize: 14,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -139,7 +140,7 @@ class AboutPage extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Text(
-            '每一次如厕都值得被认真对待！',
+            context.l10n.tr('label_about_slogan'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
@@ -172,7 +173,7 @@ class AboutPage extends StatelessWidget {
           _buildMenuItem(
             context: context,
             icon: Icons.info_outline,
-            title: '功能介绍',
+            title: context.l10n.tr('label_about_features'),
             onTap: () {
               // TODO: 导航到功能介绍页面
             },
@@ -181,7 +182,7 @@ class AboutPage extends StatelessWidget {
           _buildMenuItem(
             context: context,
             icon: Icons.description_outlined,
-            title: '服务协议',
+            title: context.l10n.tr('label_about_terms'),
             onTap: () {
               // TODO: 导航到服务协议页面
             },
@@ -190,7 +191,7 @@ class AboutPage extends StatelessWidget {
           _buildMenuItem(
             context: context,
             icon: Icons.privacy_tip_outlined,
-            title: '隐私政策',
+            title: context.l10n.tr('label_about_privacy'),
             onTap: () {
               // TODO: 导航到隐私政策页面
             },
@@ -199,7 +200,7 @@ class AboutPage extends StatelessWidget {
           _buildMenuItem(
             context: context,
             icon: Icons.people_outline,
-            title: '致谢贡献者',
+            title: context.l10n.tr('label_about_thanks'),
             onTap: () {
               // TODO: 导航到贡献者页面
             },
@@ -303,4 +304,6 @@ class AboutPage extends StatelessWidget {
       ),
     );
   }
+
+
 }

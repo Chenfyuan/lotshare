@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/services.dart';
 import '../pages/about_page.dart';
 import '../pages/settings_page.dart';
+import '../l10n/app_localizations.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -39,7 +40,8 @@ class _ProfilePageState extends State<ProfilePage> {
         if (response.success) {
           _user = response.data;
         } else {
-          _errorMessage = response.message ?? '加载失败';
+          _errorMessage =
+              context.l10n.tr('label_load_failed');
         }
       });
     }
@@ -54,7 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: colorScheme.surface,
       appBar: useGlass
           ? GlassAppBar(
-              title: const Text('个人中心'),
+              title: Text(context.l10n.tr('title_profile')),
               centerTitle: true,
               actions: [
                 IconButton(
@@ -64,7 +66,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             )
           : AppBar(
-              title: const Text('个人中心'),
+              title: Text(context.l10n.tr('title_profile')),
               centerTitle: true,
               actions: [
                 IconButton(
@@ -93,7 +95,7 @@ class _ProfilePageState extends State<ProfilePage> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadUserData,
-              child: const Text('重试'),
+              child: Text(context.l10n.tr('label_retry')),
             ),
           ],
         ),
@@ -101,8 +103,8 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     if (_user == null) {
-      return const Center(
-        child: Text('用户数据为空'),
+      return Center(
+        child: Text(context.l10n.tr('label_user_empty')),
       );
     }
 
@@ -195,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(width: 12),
             Text(
-              '积分: ${_user!.points}',
+              '${context.l10n.tr('label_points_prefix')}${_user!.points}',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
@@ -217,7 +219,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: _buildStatCard(
               context,
               _user!.stats.contributions.toString(),
-              '我的贡献',
+              context.l10n.tr('label_my_contribution'),
               colorScheme.primaryContainer,
               colorScheme.onPrimaryContainer,
             ),
@@ -227,7 +229,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: _buildStatCard(
               context,
               _user!.stats.reviews.toString(),
-              '评价记录',
+              context.l10n.tr('label_review_records'),
               colorScheme.secondaryContainer,
               colorScheme.onSecondaryContainer,
             ),
@@ -237,7 +239,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: _buildStatCard(
               context,
               _user!.stats.favorites.toString(),
-              '我的收藏',
+              context.l10n.tr('label_my_favorites'),
               colorScheme.tertiaryContainer,
               colorScheme.onTertiaryContainer,
             ),
@@ -285,7 +287,7 @@ class _ProfilePageState extends State<ProfilePage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            '账户与成就',
+            context.l10n.tr('label_account_achievement'),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -297,22 +299,22 @@ class _ProfilePageState extends State<ProfilePage> {
         _buildMenuItem(
           context: context,
           icon: Icons.person_outline,
-          title: '个人信息',
-          subtitle: '修改头像、昵称、绑定手机',
+          title: context.l10n.tr('label_profile_info'),
+          subtitle: context.l10n.tr('label_profile_info_desc'),
           onTap: () {},
         ),
         _buildMenuItem(
           context: context,
           icon: Icons.bar_chart_outlined,
-          title: '贡献排行',
-          subtitle: '查看本周贡献达人榜',
+          title: context.l10n.tr('label_contribution_rank'),
+          subtitle: context.l10n.tr('label_contribution_rank_desc'),
           onTap: () {},
         ),
         _buildMenuItem(
           context: context,
           icon: Icons.emoji_events_outlined,
-          title: '成就勋章',
-          subtitle: '已获得 3 枚勋章',
+          title: context.l10n.tr('label_achievement_badge'),
+          subtitle: context.l10n.tr('label_achievement_badge_desc'),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -335,7 +337,7 @@ class _ProfilePageState extends State<ProfilePage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            '设置',
+            context.l10n.tr('label_settings'),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -347,7 +349,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _buildMenuItem(
           context: context,
           icon: Icons.settings_outlined,
-          title: '系统设置',
+          title: context.l10n.tr('label_system_settings'),
           onTap: () {
             Navigator.push(
               context,

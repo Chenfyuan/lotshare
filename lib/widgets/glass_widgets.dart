@@ -46,6 +46,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.centerTitle = false,
     this.actions,
     this.leading,
+    this.bottom,
     this.blur = 24,
     this.opacity = 0.7,
   });
@@ -54,11 +55,14 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool centerTitle;
   final List<Widget>? actions;
   final Widget? leading;
+  final PreferredSizeWidget? bottom;
   final double blur;
   final double opacity;
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(
+        kToolbarHeight + (bottom?.preferredSize.height ?? 0),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +74,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: centerTitle,
       leading: leading,
       actions: actions,
+      bottom: bottom,
       flexibleSpace: GlassSurface(
         blur: blur,
         opacity: opacity,

@@ -9,6 +9,7 @@ import '../widgets/glass_widgets.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/app_toast.dart';
 import '../utils/map_launcher.dart';
+import '../l10n/app_localizations.dart';
 import 'review_page.dart';
 
 class ListPage extends StatefulWidget {
@@ -101,7 +102,7 @@ class _ListPageState extends State<ListPage> {
       setState(() {
         _hasMore = false;
         _loadMoreError = null;
-        _endMessage = '公厕距离太远啦 (´•ᴗ•`)';
+        _endMessage = context.l10n.tr('label_toilets_too_far');
       });
       return;
     }
@@ -154,6 +155,9 @@ class _ListPageState extends State<ListPage> {
       longitude: longitude,
       page: page,
       offset: _pageSize,
+      errorLabel: context.l10n.tr('label_search_failed'),
+      emptyNameLabel: context.l10n.tr('label_unknown_place'),
+      emptyAddressLabel: context.l10n.tr('label_unknown_address'),
     );
 
     if (!append &&
@@ -168,6 +172,9 @@ class _ListPageState extends State<ListPage> {
           longitude: longitude,
           page: page,
           offset: _pageSize,
+          errorLabel: context.l10n.tr('label_search_failed'),
+          emptyNameLabel: context.l10n.tr('label_unknown_place'),
+          emptyAddressLabel: context.l10n.tr('label_unknown_address'),
         );
         if (response.success) {
           _activeKeywords = fallback;
@@ -193,13 +200,13 @@ class _ListPageState extends State<ListPage> {
         if (_hasMore) {
           _page = page + 1;
         } else {
-          _endMessage ??= '没有更多结果';
+          _endMessage ??= context.l10n.tr('label_no_more_results');
         }
       } else {
         if (!append) {
-          _errorMessage = response.message ?? '加载失败';
+          _errorMessage = context.l10n.tr('label_load_failed');
         } else {
-          _loadMoreError = response.message ?? '加载更多失败';
+          _loadMoreError = context.l10n.tr('label_loading_more_failed');
         }
         if (!append) {
           _hasMore = false;
@@ -226,11 +233,15 @@ class _ListPageState extends State<ListPage> {
       status = await Permission.location.request();
     }
     if (status.isPermanentlyDenied) {
-      if (showErrors) _showToast('定位权限被永久拒绝，请在系统设置中开启');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_permanent'));
+      }
       return false;
     }
     if (!status.isGranted) {
-      if (showErrors) _showToast('定位权限被拒绝');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_location_permission_denied'));
+      }
       return false;
     }
     return true;
@@ -238,7 +249,9 @@ class _ListPageState extends State<ListPage> {
 
   Future<bool> _ensureLocationReady({required bool showErrors}) async {
     if (!_isLocationPlatformSupported) {
-      if (showErrors) _showToast('当前平台不支持定位');
+      if (showErrors) {
+        _showToast(context.l10n.tr('label_platform_not_supported'));
+      }
       return false;
     }
     final allowed = await _ensureLocationPermission(showErrors: showErrors);
@@ -246,7 +259,7 @@ class _ListPageState extends State<ListPage> {
     if (_locationInitialized) return true;
     final ok = await _locationPlugin.initialize();
     if (!ok && showErrors) {
-      _showToast('定位初始化失败');
+      _showToast(context.l10n.tr('label_location_init_failed'));
     }
     _locationInitialized = ok;
     return ok;
@@ -263,7 +276,9 @@ class _ListPageState extends State<ListPage> {
 
       final loc = await _locationPlugin.getLocation();
       if (loc == null) {
-        if (showErrors) _showToast('定位失败，请稍后重试');
+        if (showErrors) {
+          _showToast(context.l10n.tr('label_location_failed'));
+        }
         return null;
       }
       final data = loc.toMapForPlatform();
@@ -274,7 +289,11 @@ class _ListPageState extends State<ListPage> {
       if (errorCode is int && errorCode != 0) {
         if (showErrors) {
           final info = errorInfo is String ? errorInfo : null;
-          _showToast(info != null && info.isNotEmpty ? info : '定位失败，请稍后重试');
+          _showToast(
+            info != null && info.isNotEmpty
+                ? info
+                : context.l10n.tr('label_location_failed'),
+          );
         }
         return null;
       }
@@ -284,7 +303,9 @@ class _ListPageState extends State<ListPage> {
       final double? lat = (latValue is num) ? latValue.toDouble() : null;
       final double? lng = (lngValue is num) ? lngValue.toDouble() : null;
       if (lat == null || lng == null) {
-        if (showErrors) _showToast('定位失败，请稍后重试');
+        if (showErrors) {
+          _showToast(context.l10n.tr('label_location_failed'));
+        }
         return null;
       }
 
@@ -348,7 +369,8 @@ class _ListPageState extends State<ListPage> {
     if (fallback.isNotEmpty) {
       return fallback.join(' · ');
     }
-    return '纬度 ${latitude.toStringAsFixed(5)} · 经度 ${longitude.toStringAsFixed(5)}';
+    return '${context.l10n.tr('label_latitude')} ${latitude.toStringAsFixed(5)} · '
+        '${context.l10n.tr('label_longitude')} ${longitude.toStringAsFixed(5)}';
   }
 
   void _showToast(String message) {
@@ -363,65 +385,99 @@ class _ListPageState extends State<ListPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final useGlass = AppThemeScope.of(context).useGlassEffect;
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      appBar: useGlass
-          ? const GlassAppBar(
-              title: Text('洗手间列表'),
-              centerTitle: true,
-            )
-          : AppBar(
-              title: const Text('洗手间列表'),
-              centerTitle: true,
-            ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    _buildPresetMenu(),
-                    const SizedBox(width: 8),
-                    if (_isLocating)
-                      SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: _isLocating
-                          ? null
-                          : () => _refreshLocations(showErrors: true),
-                      icon: const Icon(Icons.my_location),
-                      tooltip: '刷新定位',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _currentLocationLabel != null
-                      ? '当前位置：${_currentLocationLabel!}'
-                      : '使用默认位置（上海）',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                  softWrap: true,
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _buildLocationList(),
-          ),
-        ],
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
+        appBar: useGlass
+            ? GlassAppBar(
+                title: Text(context.l10n.tr('title_list')),
+                centerTitle: true,
+                bottom: _buildTabBar(context),
+              )
+            : AppBar(
+                title: Text(context.l10n.tr('title_list')),
+                centerTitle: true,
+                bottom: _buildTabBar(context),
+              ),
+        body: TabBarView(
+          children: [
+            _buildNearbyTab(),
+            _buildRankingTab(),
+          ],
+        ),
       ),
+    );
+  }
+
+  PreferredSizeWidget _buildTabBar(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return TabBar(
+      tabs: [
+        Tab(text: context.l10n.tr('label_tab_nearby')),
+        Tab(text: context.l10n.tr('label_tab_ranking')),
+      ],
+      labelColor: colorScheme.primary,
+      unselectedLabelColor: colorScheme.onSurfaceVariant,
+      indicatorColor: colorScheme.primary,
+      indicatorSize: TabBarIndicatorSize.label,
+    );
+  }
+
+  Widget _buildNearbyTab() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _buildPresetMenu(),
+                  const SizedBox(width: 8),
+                  if (_isLocating)
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed:
+                        _isLocating ? null : () => _refreshLocations(showErrors: true),
+                    icon: const Icon(Icons.my_location),
+                    tooltip: context.l10n.tr('label_refresh_location'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _currentLocationLabel != null
+                    ? '${context.l10n.tr('label_current_location_prefix')}${_currentLocationLabel!}'
+                    : context.l10n.tr('label_default_location'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                softWrap: true,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _buildLocationList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRankingTab() {
+    return Center(
+      child: Text(context.l10n.tr('label_no_data')),
     );
   }
 
@@ -444,7 +500,7 @@ class _ListPageState extends State<ListPage> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () => _refreshLocations(showErrors: true),
-              child: const Text('重试'),
+              child: Text(context.l10n.tr('label_retry')),
             ),
           ],
         ),
@@ -452,8 +508,8 @@ class _ListPageState extends State<ListPage> {
     }
 
     if (_locations.isEmpty) {
-      return const Center(
-        child: Text('暂无数据'),
+      return Center(
+        child: Text(context.l10n.tr('label_no_data')),
       );
     }
 
@@ -515,7 +571,7 @@ class _ListPageState extends State<ListPage> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                _loadMoreError ?? '加载更多失败',
+                _loadMoreError ?? context.l10n.tr('label_loading_more_failed'),
                 style: TextStyle(
                   color: colorScheme.onSurfaceVariant,
                   fontSize: 13,
@@ -527,7 +583,7 @@ class _ListPageState extends State<ListPage> {
             const SizedBox(width: 8),
             FilledButton.tonal(
               onPressed: _retryLoadMore,
-              child: const Text('重试'),
+              child: Text(context.l10n.tr('label_retry')),
             ),
           ],
         ),
@@ -565,7 +621,7 @@ class _ListPageState extends State<ListPage> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                _endMessage ?? '没有更多结果',
+                _endMessage ?? context.l10n.tr('label_no_more_results'),
                 style: TextStyle(
                   color: colorScheme.onSurfaceVariant,
                   fontSize: 13,
@@ -581,7 +637,9 @@ class _ListPageState extends State<ListPage> {
   Widget _buildLocationCard(Location location) {
     final colorScheme = Theme.of(context).colorScheme;
     final distance = location.distance;
-    final ratingText = location.rating <= 0 ? '暂无评分' : location.rating.toString();
+    final ratingText = location.rating <= 0
+        ? context.l10n.tr('label_no_rating')
+        : location.rating.toString();
     final imageUrl = location.imageUrl;
     return Card(
       color: colorScheme.surfaceContainer,
@@ -773,7 +831,7 @@ class _ListPageState extends State<ListPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '导航',
+                    context.l10n.tr('label_navigation'),
                     style: TextStyle(
                       fontSize: 12,
                       color: colorScheme.primary,
@@ -880,7 +938,7 @@ class _ListPageState extends State<ListPage> {
 
   Widget _buildPresetMenu() {
     final colorScheme = Theme.of(context).colorScheme;
-    final selectedLabel = _activePreset.label;
+    final selectedLabel = _presetLabel(_activePreset, context);
     final shortLabel = selectedLabel.length > 4
         ? '${selectedLabel.substring(0, 4)}…'
         : selectedLabel;
@@ -953,11 +1011,33 @@ class _ListPageState extends State<ListPage> {
                   : colorScheme.onSurfaceVariant,
             ),
             onPressed: () => _runPresetSearch(preset),
-            child: Text(preset.label),
+            child: Text(_presetLabel(preset, context)),
           ),
         );
       }).toList(),
     );
+  }
+
+  String _presetLabel(_SearchPreset preset, BuildContext context) {
+    final l10n = context.l10n;
+    switch (preset.label) {
+      case '附近厕所':
+        return l10n.tr('preset_nearby');
+      case '母婴室':
+        return l10n.tr('preset_mother');
+      case '无障碍':
+        return l10n.tr('preset_accessible');
+      case '24小时':
+        return l10n.tr('preset_24h');
+      case '有纸巾':
+        return l10n.tr('preset_tissue');
+      case '有热水':
+        return l10n.tr('preset_hot_water');
+      case '免费':
+        return l10n.tr('preset_free');
+      default:
+        return preset.label;
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import '../services/services.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/glass_widgets.dart';
 import '../widgets/m3_rating_bar.dart';
+import '../l10n/app_localizations.dart';
 
 class ReviewPage extends StatefulWidget {
   const ReviewPage({
@@ -49,7 +50,8 @@ class _ReviewPageState extends State<ReviewPage> {
       if (response.success) {
         _reviews = response.data ?? [];
       } else {
-        _errorMessage = response.message ?? '加载失败';
+        _errorMessage =
+            context.l10n.tr('label_load_failed');
       }
     });
   }
@@ -65,7 +67,7 @@ class _ReviewPageState extends State<ReviewPage> {
     return Scaffold(
       appBar: useGlass
           ? GlassAppBar(
-              title: const Text('评价反馈'),
+              title: Text(context.l10n.tr('title_review')),
               centerTitle: true,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -76,13 +78,13 @@ class _ReviewPageState extends State<ReviewPage> {
                   padding: const EdgeInsets.only(right: 12),
                   child: FilledButton.tonal(
                     onPressed: _openWriteReviewSheet,
-                    child: const Text('写评价'),
+                    child: Text(context.l10n.tr('label_write_review')),
                   ),
                 ),
               ],
             )
           : AppBar(
-              title: const Text('评价反馈'),
+              title: Text(context.l10n.tr('title_review')),
               centerTitle: true,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -93,7 +95,7 @@ class _ReviewPageState extends State<ReviewPage> {
                   padding: const EdgeInsets.only(right: 12),
                   child: FilledButton.tonal(
                     onPressed: _openWriteReviewSheet,
-                    child: const Text('写评价'),
+                    child: Text(context.l10n.tr('label_write_review')),
                   ),
                 ),
               ],
@@ -171,15 +173,17 @@ class _ReviewPageState extends State<ReviewPage> {
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: _loadReviews,
-                    child: const Text('重试'),
+                    child: Text(context.l10n.tr('label_retry')),
                   ),
                 ],
               ),
             )
           else if (sorted.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: Text('暂无评价')),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(context.l10n.tr('label_no_reviews')),
+              ),
             )
           else
             ...sorted.map((review) => _ReviewCard(
@@ -263,7 +267,7 @@ class _ReviewPageState extends State<ReviewPage> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('评价已提交（本地占位）')),
+      SnackBar(content: Text(context.l10n.tr('label_review_submitted'))),
     );
   }
 
@@ -295,7 +299,7 @@ class _ReviewPageState extends State<ReviewPage> {
     final response = await _reviewService.reportReview(review.id);
     if (!mounted || !response.success) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('举报已提交')),
+      SnackBar(content: Text(context.l10n.tr('label_report_submitted'))),
     );
   }
 }
@@ -338,7 +342,7 @@ class _PlaceHeader extends StatelessWidget {
           ),
         ),
         Text(
-          '$total 条评价',
+          '$total ${context.l10n.tr('label_review_count_suffix')}',
           style: TextStyle(
             fontSize: 12,
             color: colorScheme.onSurfaceVariant,
@@ -398,7 +402,7 @@ class _ReviewCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _formatTime(review.createdAt),
+                        _formatTime(context, review.createdAt),
                         style: TextStyle(
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
@@ -440,13 +444,15 @@ class _ReviewCard extends StatelessWidget {
                     review.isLiked ? Icons.thumb_up : Icons.thumb_up_alt_outlined,
                     size: 18,
                   ),
-                  label: Text('点赞 (${review.likeCount})'),
+                  label: Text(
+                    '${context.l10n.tr('label_like')} (${review.likeCount})',
+                  ),
                 ),
                 const Spacer(),
                 TextButton.icon(
                   onPressed: () => onReport(review),
                   icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text('举报'),
+                  label: Text(context.l10n.tr('label_report')),
                 ),
               ],
             ),
@@ -456,16 +462,16 @@ class _ReviewCard extends StatelessWidget {
     );
   }
 
-  String _formatTime(DateTime time) {
+  String _formatTime(BuildContext context, DateTime time) {
     final now = DateTime.now();
     final diff = now.difference(time);
     if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}分钟前';
+      return '${diff.inMinutes}${context.l10n.tr('label_minutes_ago')}';
     }
     if (diff.inHours < 24) {
-      return '${diff.inHours}小时前';
+      return '${diff.inHours}${context.l10n.tr('label_hours_ago')}';
     }
-    return '${diff.inDays}天前';
+    return '${diff.inDays}${context.l10n.tr('label_days_ago')}';
   }
 }
 
@@ -511,7 +517,7 @@ class _RatingSummary extends StatelessWidget {
                 _StarRow(rating: average),
                 const SizedBox(height: 6),
                 Text(
-                  '$total 条评价',
+                  '$total ${context.l10n.tr('label_review_count_suffix')}',
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
@@ -596,10 +602,23 @@ class _CategoryScores extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final items = [
-      {'title': '卫生整洁', 'score': '4.5', 'icon': Icons.cleaning_services_outlined},
-      {'title': '气味情况', 'score': '3.8', 'icon': Icons.air_outlined},
-      {'title': '设施质量', 'score': '4.2', 'icon': Icons.handyman_outlined},
+      {
+        'title': l10n.tr('label_rating_clean'),
+        'score': '4.5',
+        'icon': Icons.cleaning_services_outlined
+      },
+      {
+        'title': l10n.tr('label_rating_odor'),
+        'score': '3.8',
+        'icon': Icons.air_outlined
+      },
+      {
+        'title': l10n.tr('label_rating_facility'),
+        'score': '4.2',
+        'icon': Icons.handyman_outlined
+      },
     ];
 
     return Row(
@@ -664,13 +683,27 @@ class _FilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filters = ['最新', '有图', '差评', '好评'];
+    String labelFor(String value) {
+      switch (value) {
+        case '最新':
+          return context.l10n.tr('label_filter_latest');
+        case '有图':
+          return context.l10n.tr('label_filter_with_photos');
+        case '差评':
+          return context.l10n.tr('label_filter_negative');
+        case '好评':
+          return context.l10n.tr('label_filter_positive');
+        default:
+          return value;
+      }
+    }
     return Wrap(
       spacing: 8,
       children: filters.map((filter) {
         final isSelected = filter == selected;
         return FilterChip(
           selected: isSelected,
-          label: Text(filter),
+          label: Text(labelFor(filter)),
           onSelected: (_) => onSelected(filter),
           showCheckmark: false,
           selectedColor: colorScheme.secondaryContainer,
@@ -701,13 +734,23 @@ class _SortChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sorts = ['最新', '最热'];
+    String labelFor(String value) {
+      switch (value) {
+        case '最新':
+          return context.l10n.tr('label_sort_latest');
+        case '最热':
+          return context.l10n.tr('label_sort_hot');
+        default:
+          return value;
+      }
+    }
     return Wrap(
       spacing: 8,
       children: sorts.map((sort) {
         final isSelected = sort == selected;
         return FilterChip(
           selected: isSelected,
-          label: Text(sort),
+          label: Text(labelFor(sort)),
           onSelected: (_) => onSelected(sort),
           showCheckmark: false,
           selectedColor: colorScheme.primaryContainer,
@@ -845,7 +888,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              '写评价 · ${widget.placeName}',
+              '${context.l10n.tr('label_write_review')} · ${widget.placeName}',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -854,7 +897,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              '整体评分',
+              context.l10n.tr('label_overall_score'),
               style: TextStyle(
                 fontSize: 13,
                 color: colorScheme.onSurfaceVariant,
@@ -878,7 +921,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
               controller: _controller,
               maxLines: 4,
               decoration: InputDecoration(
-                hintText: '分享你的使用体验...',
+                hintText: context.l10n.tr('label_share_experience'),
                 filled: true,
                 fillColor: colorScheme.surfaceVariant,
                 border: OutlineInputBorder(
@@ -889,7 +932,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              '上传图片',
+              context.l10n.tr('label_upload_photos'),
               style: TextStyle(
                 fontSize: 13,
                 color: colorScheme.onSurfaceVariant,
@@ -933,7 +976,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text('取消'),
+                    child: Text(context.l10n.tr('label_cancel')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -956,7 +999,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text('提交评价'),
+                    child: Text(context.l10n.tr('label_submit')),
                   ),
                 ),
               ],

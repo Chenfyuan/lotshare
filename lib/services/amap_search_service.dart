@@ -16,6 +16,9 @@ class AmapSearchService {
     int page = 1,
     int offset = 20,
     String? city,
+    String? errorLabel,
+    String? emptyNameLabel,
+    String? emptyAddressLabel,
   }) async {
     final query = keywords.trim();
     if (query.isEmpty) {
@@ -41,17 +44,24 @@ class AmapSearchService {
 
     final uri = Uri.https(_baseHost, _placePath, params);
 
+    final fallbackError = errorLabel ?? '搜索失败，请稍后重试';
+
     try {
       final response = await http.get(uri);
       if (response.statusCode != 200) {
-        return ApiResponse.error('搜索失败，请稍后重试');
+        return ApiResponse.error(fallbackError);
       }
 
       final Map<String, dynamic> json =
           jsonDecode(response.body) as Map<String, dynamic>;
       if (json['status'] != '1') {
-        final info = json['info'] as String? ?? '搜索失败';
         final infoCode = json['infocode']?.toString();
+        if (errorLabel != null) {
+          final suffix =
+              infoCode == null || infoCode.isEmpty ? '' : ' ($infoCode)';
+          return ApiResponse.error('$errorLabel$suffix');
+        }
+        final info = json['info'] as String? ?? fallbackError;
         final message = infoCode == null || infoCode.isEmpty
             ? info
             : '$info ($infoCode)';
@@ -69,8 +79,12 @@ class AmapSearchService {
         final lat = double.tryParse(parts[1]);
         if (lat == null || lng == null) continue;
 
-        final name = (item['name'] as String?) ?? '未知地点';
-        final address = _buildAddress(item);
+        final name =
+            (item['name'] as String?) ?? (emptyNameLabel ?? '未知地点');
+        final address = _buildAddress(
+          item,
+          fallback: emptyAddressLabel ?? '未知地址',
+        );
         String? distance = _formatDistance(item['distance']);
         if (distance == null && latitude != null && longitude != null) {
           final meters = _distanceMeters(
@@ -122,11 +136,14 @@ class AmapSearchService {
 
       return ApiResponse.success(results);
     } catch (e) {
-      return ApiResponse.error('搜索失败，请稍后重试'+e.toString());
+      return ApiResponse.error(fallbackError);
     }
   }
 
-  String _buildAddress(Map<String, dynamic> item) {
+  String _buildAddress(
+    Map<String, dynamic> item, {
+    required String fallback,
+  }) {
     final address = _readString(item['address']);
     if (address != null && address.isNotEmpty) return address;
 
@@ -138,7 +155,7 @@ class AmapSearchService {
       if (city != null && city.isNotEmpty) city,
       if (district != null && district.isNotEmpty) district,
     ];
-    return parts.isEmpty ? '未知地址' : parts.join('');
+    return parts.isEmpty ? fallback : parts.join('');
   }
 
   double _parseRating(dynamic bizExt) {
