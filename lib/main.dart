@@ -241,13 +241,24 @@ class _MainNavigationState extends State<MainNavigation> {
   final GlobalKey<FavoritesPageState> _favoritesKey =
       GlobalKey<FavoritesPageState>();
 
-  late final List<Widget> _pages = [
-    const ExplorePage(),
-    const ListPage(),
-    const PublishPage(),
-    FavoritesPage(key: _favoritesKey),
-    const ProfilePage(),
-  ];
+  final List<Widget?> _pages = List<Widget?>.filled(5, null);
+
+  Widget _createPage(int index) {
+    switch (index) {
+      case 0:
+        return const ExplorePage();
+      case 1:
+        return const ListPage();
+      case 2:
+        return const SizedBox.shrink();
+      case 3:
+        return FavoritesPage(key: _favoritesKey);
+      case 4:
+        return const ProfilePage();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
 
   void _onItemTapped(int index) {
     if (index == 2) {
@@ -255,6 +266,7 @@ class _MainNavigationState extends State<MainNavigation> {
     } else {
       setState(() {
         _currentIndex = index;
+        _pages[index] ??= _createPage(index);
       });
       if (index == 3) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -281,15 +293,26 @@ class _MainNavigationState extends State<MainNavigation> {
     final useGlass = themeController.useGlassEffect;
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final glassBodyPadding = useGlass ? (74.0 + 10.0 + bottomInset) : 0.0;
+    _pages[0] ??= _createPage(0);
     return Scaffold(
       extendBody: useGlass,
       body: AnimatedPadding(
         duration: _navAnimDuration,
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.only(bottom: glassBodyPadding),
-        child: IndexedStack(
-          index: _currentIndex,
-          children: _pages,
+        child: Stack(
+          children: List.generate(_pages.length, (index) {
+            final page = _pages[index];
+            if (page == null && index != _currentIndex) {
+              return const SizedBox.shrink();
+            }
+            final child = page ?? _createPage(index);
+            _pages[index] = child;
+            return Offstage(
+              offstage: _currentIndex != index,
+              child: child,
+            );
+          }),
         ),
       ),
       bottomNavigationBar: _buildBottomNavBar(colorScheme, useGlass),

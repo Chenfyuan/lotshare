@@ -9,38 +9,19 @@
     <!-- 单色版本 - 用于主题图标 -->
     <!-- 系统会自动为这个图层着色 -->
     
-    <!-- 上方圆形 -->
-    <path
-        android:fillColor="#000000"
-        android:pathData="M54,30 m-8,0 a8,8 0 1,1 16,0 a8,8 0 1,1 -16,0"/>
-    
-    <!-- 下方卡片 -->
-    <path
-        android:fillColor="#000000"
-        android:pathData="M44,48 h20 v24 h-20 z"/>
-    
-    <!-- 洗手间图标 -->
+    <!-- 门轮廓 + 把手（缩放到安全区域内） -->
     <group
-        android:translateX="54"
-        android:translateY="60">
-        <!-- 柱子左 -->
+        android:translateX="10.8"
+        android:translateY="10.8"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#000000"
+            android:strokeWidth="4.22"
+            android:pathData="M35.438,20.250 H72.562 A2.531,2.531 0 0 1 75.094,22.781 V85.219 A2.531,2.531 0 0 1 72.562,87.750 H35.438 A2.531,2.531 0 0 1 32.906,85.219 V22.781 A2.531,2.531 0 0 1 35.438,20.250 Z"/>
         <path
             android:fillColor="#000000"
-            android:pathData="M-4,-6 h1.5 v12 h-1.5 z"/>
-        
-        <!-- 柱子右 -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M2.5,-6 h1.5 v12 h-1.5 z"/>
-        
-        <!-- 顶部横梁 -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M-4,-6 h8 v1.5 h-8 z"/>
-        
-        <!-- 门 -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M-2,-3 h4 v8 h-4 z"/>
+            android:pathData="M66.656,51.047 A3.797,3.797 0 1,1 66.656,58.641 A3.797,3.797 0 1,1 66.656,51.047 Z"/>
     </group>
 </vector>

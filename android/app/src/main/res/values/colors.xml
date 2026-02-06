@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 自适应图标背景色 - 使用绿色主题 -->
-    <color name="ic_launcher_background">#3D8B5F</color>
+    <color name="ic_launcher_background">#4A9D6F</color>
     
     <!-- 启动屏幕背景色 -->
     <color name="splash_background">#4A9D6F</color>

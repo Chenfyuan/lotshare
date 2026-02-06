@@ -25,7 +25,7 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // 视觉参数（搜索栏圆角、底部面板初始高度）
   static const double _searchBarRadius = 28;
   static const double _sheetInitialSize = 0.28;
@@ -65,6 +65,7 @@ class _ExplorePageState extends State<ExplorePage>
   LatLng? _lastKnownLocation;
   DateTime? _lastLocationAt;
   String? _currentLocationLabel;
+  CameraPosition? _initialCameraPosition;
   String? _currentCityCode;
   String? _currentCityName;
   AmapWeatherInfo? _weatherInfo;
@@ -88,6 +89,8 @@ class _ExplorePageState extends State<ExplorePage>
   int _searchToken = 0;
   LatLng? _lastSearchCenter;
   Timer? _initialLocateRetry;
+  bool _pendingInitialLocate = true;
+  bool _needsPostPermissionLocate = false;
 
   // 底部面板当前展开比例
   final ValueNotifier<double> _sheetExtent =
@@ -107,6 +110,7 @@ class _ExplorePageState extends State<ExplorePage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _activePreset = _defaultPreset;
     // 初始化：加载列表数据 + 尝试定位
     _loadLocations();
@@ -117,6 +121,7 @@ class _ExplorePageState extends State<ExplorePage>
   @override
   void dispose() {
     // 释放资源
+    WidgetsBinding.instance.removeObserver(this);
     _locationPlugin.dispose();
     _sheetExtent.dispose();
     _cameraMoveDebounce?.cancel();
@@ -126,6 +131,15 @@ class _ExplorePageState extends State<ExplorePage>
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_pendingInitialLocate && _initialCameraPosition == null) {
+        _attemptInitialLocate(scheduleRetry: false);
+      }
+    }
+  }
+
   Future<void> _loadLocations() async {
     // 拉取附近洗手间数据（当前使用默认坐标）
     setState(() {
@@ -133,22 +147,6 @@ class _ExplorePageState extends State<ExplorePage>
       _errorMessage = null;
     });
 
-    // final response = await _locationService.getNearbyLocations(
-    //   latitude: defaultLatitude,
-    //   longitude: defaultLongitude,
-    //   radius: 5.0,
-    // );
-
-    // if (!mounted) return;
-    // setState(() {
-    //   _isLoading = false;
-    //   if (response.success) {
-    //     _locations = response.data ?? [];
-    //     _selectedLocation = _locations.isNotEmpty ? _locations.first : null;
-    //   } else {
-    //     _errorMessage = response.message ?? '加载失败';
-    //   }
-    // });
   }
 
   Future<void> _loadFavoriteIds() async {
@@ -163,24 +161,32 @@ class _ExplorePageState extends State<ExplorePage>
 
   Future<void> _bootstrapLocation() async {
     // 启动时尝试获取定位并移动相机
-    final target = await _requestCurrentLocation(showErrors: true);
-    await _runPresetSearch(
-      _defaultPreset,
-      center: target ?? LatLng(defaultLatitude, defaultLongitude),
-    );
-    if (target == null) {
-      _scheduleInitialLocateRetry();
-    }
+    await _attemptInitialLocate();
   }
 
   void _scheduleInitialLocateRetry() {
-    if (_initialLocateRetry != null) return;
+    if (_initialLocateRetry != null || !_pendingInitialLocate) return;
     _initialLocateRetry = Timer(const Duration(seconds: 2), () async {
       _initialLocateRetry = null;
-      final target = await _requestCurrentLocation(showErrors: false);
-      if (target == null || !mounted) return;
-      await _runPresetSearch(_activePreset ?? _defaultPreset, center: target);
+      await _attemptInitialLocate(scheduleRetry: false);
     });
+  }
+
+  Future<void> _attemptInitialLocate({bool scheduleRetry = true}) async {
+    if (!_pendingInitialLocate) return;
+    final target = await _requestCurrentLocation(showErrors: false);
+    if (!mounted) return;
+    if (target != null) {
+      _pendingInitialLocate = false;
+      await _runPresetSearch(
+        _activePreset ?? _defaultPreset,
+        center: target,
+      );
+      return;
+    }
+    if (scheduleRetry) {
+      _scheduleInitialLocateRetry();
+    }
   }
 
   @override
@@ -212,6 +218,10 @@ class _ExplorePageState extends State<ExplorePage>
 
   Widget _buildMapView() {
     // 地图主体 + 标记渲染
+    final initialCamera = _initialCameraPosition;
+    if (initialCamera == null) {
+      return _buildMapPlaceholder();
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenHeight = MediaQuery.of(context).size.height;
     final logoBottomMargin =
@@ -249,17 +259,42 @@ class _ExplorePageState extends State<ExplorePage>
       logoLeftMargin: 12,
       logoBottomMargin: logoBottomMargin,
       mapType: isDark ? MapType.night : MapType.normal,
-      initialCameraPosition: const CameraPosition(
-        target: LatLng(defaultLatitude, defaultLongitude),
-        zoom: defaultZoom,
-      ),
+      initialCameraPosition: initialCamera,
       markers: markers,
+    );
+  }
+
+  Widget _buildMapPlaceholder() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      color: colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.my_location,
+              size: 32,
+              color: colorScheme.primary,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.tr('label_locating'),
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildTopBar() {
     // 顶部工具条（预设 + 过滤 + 状态）
     final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Positioned(
       top: MediaQuery.of(context).padding.top + 8,
 
@@ -269,9 +304,65 @@ class _ExplorePageState extends State<ExplorePage>
         child: Row(
           children: [
             _buildPresetMenu(),
+            if (_isLocating) ...[
+              const SizedBox(width: 8),
+              _buildLocatingPill(colorScheme, useGlass),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildLocatingPill(ColorScheme colorScheme, bool useGlass) {
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            context.l10n.tr('label_locating'),
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (useGlass) {
+      return GlassSurface(
+        blur: 20,
+        opacity: 0.75,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withOpacity(0.6),
+        ),
+        child: SizedBox(height: _topBarHeight, child: content),
+      );
+    }
+
+    return Container(
+      height: _topBarHeight,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withOpacity(0.6),
+        ),
+      ),
+      child: content,
     );
   }
 
@@ -352,15 +443,21 @@ class _ExplorePageState extends State<ExplorePage>
     LatLng? center,
     bool autoFit = true,
   }) async {
-    final fallbackCenter =
-        center ?? _userLocation ?? LatLng(defaultLatitude, defaultLongitude);
-    final token = ++_searchToken;
     setState(() {
       _activePreset = preset;
       _searchQuery = preset.keywords;
       _searchError = null;
+    });
+    final fallbackCenter = center ?? _userLocation;
+    if (fallbackCenter == null) {
+      _attemptInitialLocate(scheduleRetry: true);
+      return;
+    }
+    final token = ++_searchToken;
+    setState(() {
       _isSearching = true;
     });
+    _lastSearchCenter = fallbackCenter;
     _suppressAutoSearchUntil =
         DateTime.now().add(const Duration(milliseconds: 900));
 
@@ -1833,6 +1930,12 @@ class _ExplorePageState extends State<ExplorePage>
 
     try {
       if (_userLocation != null && _isLocationFresh()) {
+        if (_initialCameraPosition == null) {
+          setState(() {
+            _initialCameraPosition =
+                CameraPosition(target: _userLocation!, zoom: defaultZoom);
+          });
+        }
         _moveCameraTo(_userLocation!, zoom: 16);
         return _userLocation;
       }
@@ -1844,6 +1947,8 @@ class _ExplorePageState extends State<ExplorePage>
         _userLocation = target;
         _lastKnownLocation = target;
         _lastLocationAt = DateTime.now();
+        _initialCameraPosition ??=
+            CameraPosition(target: target, zoom: defaultZoom);
       });
       _moveCameraTo(target, zoom: 16, suppressAutoSearch: true);
       return target;
@@ -1855,6 +1960,10 @@ class _ExplorePageState extends State<ExplorePage>
         setState(() {
           _isLocating = false;
         });
+      }
+      if (_needsPostPermissionLocate && _pendingInitialLocate && mounted) {
+        _needsPostPermissionLocate = false;
+        _attemptInitialLocate(scheduleRetry: true);
       }
     }
   }
@@ -1882,6 +1991,9 @@ class _ExplorePageState extends State<ExplorePage>
         _showToast(context.l10n.tr('label_location_permission_denied'));
       }
       return false;
+    }
+    if (_pendingInitialLocate) {
+      _needsPostPermissionLocate = true;
     }
     return true;
   }
@@ -2401,6 +2513,11 @@ class _ExplorePageState extends State<ExplorePage>
   }
 
   void _handleCameraMoveEnd(CameraPosition position) {
+    if (_pendingInitialLocate ||
+        _initialCameraPosition == null ||
+        _userLocation == null) {
+      return;
+    }
     if (_ignoreNextCameraMoveEnd) {
       _ignoreNextCameraMoveEnd = false;
       return;
