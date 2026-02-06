@@ -22,6 +22,8 @@ class _ListPageState extends State<ListPage> {
   static const double defaultLatitude = 31.230416;
   static const double defaultLongitude = 121.473701;
   static const int _pageSize = 20;
+  static const Duration _fetchThrottle = Duration(milliseconds: 800);
+  static const int _maxPage = 5;
   static const List<_SearchPreset> _searchPresets = [
     _SearchPreset('附近厕所', '公共厕所|洗手间'),
     _SearchPreset('母婴室', '母婴室|育婴室|母婴护理室'),
@@ -43,10 +45,13 @@ class _ListPageState extends State<ListPage> {
   bool _isLoadingMore = false;
   bool _hasMore = true;
   String? _errorMessage;
+  String? _loadMoreError;
+  String? _endMessage;
 
   _SearchPreset _activePreset = _defaultPreset;
   String _activeKeywords = _defaultPreset.keywords;
   int _page = 1;
+  DateTime? _lastFetchAt;
 
   bool _locationInitialized = false;
   bool _isLocating = false;
@@ -81,6 +86,7 @@ class _ListPageState extends State<ListPage> {
 
   void _handleScroll() {
     if (!_hasMore || _isLoading || _isLoadingMore) return;
+    if (_loadMoreError != null) return;
     final position = _scrollController.position;
     if (!position.hasPixels || !position.hasViewportDimension) return;
     final threshold = position.maxScrollExtent - 200;
@@ -91,8 +97,24 @@ class _ListPageState extends State<ListPage> {
 
   Future<void> _loadMore() async {
     if (_isLoadingMore || !_hasMore) return;
+    if (_page > _maxPage) {
+      setState(() {
+        _hasMore = false;
+        _loadMoreError = null;
+        _endMessage = '公厕距离太远啦 (´•ᴗ•`)';
+      });
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastFetchAt != null &&
+        now.difference(_lastFetchAt!) < _fetchThrottle) {
+      return;
+    }
+    _lastFetchAt = now;
     setState(() {
       _isLoadingMore = true;
+      _loadMoreError = null;
+      _endMessage = null;
     });
     await _fetchPage(page: _page, append: true);
   }
@@ -101,10 +123,13 @@ class _ListPageState extends State<ListPage> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _loadMoreError = null;
+      _endMessage = null;
       _locations = [];
       _page = 1;
       _hasMore = true;
     });
+    _lastFetchAt = DateTime.now();
 
     final coordinate = await _fetchAmapLocation(showErrors: showErrors);
     if (!mounted) return;
@@ -155,21 +180,35 @@ class _ListPageState extends State<ListPage> {
       _isLoading = false;
       _isLoadingMore = false;
       if (response.success) {
+        _errorMessage = null;
+        _loadMoreError = null;
+        _endMessage = null;
         final data = response.data ?? [];
         if (append) {
           _locations = [..._locations, ...data];
         } else {
           _locations = data;
         }
-        _hasMore = data.length >= _pageSize;
+        _hasMore = data.length >= _pageSize && _page <= _maxPage;
         if (_hasMore) {
           _page = page + 1;
+        } else {
+          _endMessage ??= '没有更多结果';
         }
       } else {
-        _errorMessage = response.message ?? '加载失败';
-        _hasMore = false;
+        if (!append) {
+          _errorMessage = response.message ?? '加载失败';
+        } else {
+          _loadMoreError = response.message ?? '加载更多失败';
+        }
+        if (!append) {
+          _hasMore = false;
+        }
       }
     });
+    if (!response.success && append) {
+      //_showToast(response.message ?? '搜索失败，请稍后重试');
+    }
   }
 
   Future<void> _runPresetSearch(_SearchPreset preset) async {
@@ -424,11 +463,17 @@ class _ListPageState extends State<ListPage> {
         controller: _scrollController,
         padding: const EdgeInsets.all(16),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _locations.length + (_isLoadingMore ? 1 : 0),
+        itemCount: _locations.length + (_shouldShowFooter ? 1 : 0),
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           if (index >= _locations.length) {
-            return _buildLoadingMore();
+            if (_isLoadingMore) {
+              return _buildLoadingMore();
+            }
+            if (_loadMoreError != null) {
+              return _buildLoadMoreErrorCard();
+            }
+            return _buildEndCard();
           }
           return _buildLocationCard(_locations[index]);
         },
@@ -448,6 +493,86 @@ class _ListPageState extends State<ListPage> {
             strokeWidth: 2,
             color: colorScheme.primary,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadMoreErrorCard() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      color: colorScheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: colorScheme.error),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _loadMoreError ?? '加载更多失败',
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              onPressed: _retryLoadMore,
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _retryLoadMore() async {
+    if (_isLoadingMore) return;
+    setState(() {
+      _loadMoreError = null;
+      _hasMore = true;
+      _endMessage = null;
+    });
+    await _loadMore();
+  }
+
+  bool get _shouldShowFooter =>
+      _isLoadingMore || _loadMoreError != null || !_hasMore;
+
+  Widget _buildEndCard() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      color: colorScheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(Icons.sentiment_satisfied_alt, color: colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _endMessage ?? '没有更多结果',
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

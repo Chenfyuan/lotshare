@@ -70,6 +70,8 @@ class _ExplorePageState extends State<ExplorePage> {
       _SearchPreset('附近厕所', '公共厕所|洗手间');
   Timer? _cameraMoveDebounce;
   bool _ignoreNextCameraMoveEnd = false;
+  DateTime? _suppressAutoSearchUntil;
+  int _searchToken = 0;
   LatLng? _lastSearchCenter;
 
   // 底部面板当前展开比例
@@ -243,12 +245,15 @@ class _ExplorePageState extends State<ExplorePage> {
   Future<void> _runPresetSearch(_SearchPreset preset, {LatLng? center}) async {
     final fallbackCenter =
         center ?? _userLocation ?? LatLng(defaultLatitude, defaultLongitude);
+    final token = ++_searchToken;
     setState(() {
       _activePreset = preset;
       _searchQuery = preset.keywords;
       _searchError = null;
       _isSearching = true;
     });
+    _suppressAutoSearchUntil =
+        DateTime.now().add(const Duration(milliseconds: 900));
 
     var response = await _searchService.searchPlaces(
       keywords: preset.keywords,
@@ -267,7 +272,7 @@ class _ExplorePageState extends State<ExplorePage> {
         );
       }
     }
-    if (!mounted) return;
+    if (!mounted || token != _searchToken) return;
     setState(() {
       _isSearching = false;
       if (response.success) {
@@ -286,14 +291,20 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<void> _searchNearbyToilets(LatLng center) async {
-    await _runPresetSearch(_defaultPreset, center: center);
+    await _runPresetSearch(_activePreset ?? _defaultPreset, center: center);
   }
 
   void _fitSearchResults() {
     if (_searchResults.isEmpty || _mapController == null) return;
     if (_searchResults.length == 1) {
       final item = _searchResults.first;
-      _moveCameraTo(LatLng(item.latitude, item.longitude), zoom: 16);
+      _suppressAutoSearchUntil =
+          DateTime.now().add(const Duration(milliseconds: 900));
+      _moveCameraTo(
+        LatLng(item.latitude, item.longitude),
+        zoom: 16,
+        suppressAutoSearch: true,
+      );
       return;
     }
     double minLat = _searchResults.first.latitude;
@@ -311,6 +322,9 @@ class _ExplorePageState extends State<ExplorePage> {
       northeast: LatLng(maxLat, maxLng),
     );
     final update = CameraUpdate.newLatLngBounds(bounds, 80);
+    _ignoreNextCameraMoveEnd = true;
+    _suppressAutoSearchUntil =
+        DateTime.now().add(const Duration(milliseconds: 900));
     _mapController?.moveCamera(update, animated: true);
   }
 
@@ -1828,6 +1842,11 @@ class _ExplorePageState extends State<ExplorePage> {
   void _handleCameraMoveEnd(CameraPosition position) {
     if (_ignoreNextCameraMoveEnd) {
       _ignoreNextCameraMoveEnd = false;
+      return;
+    }
+    if (_isSearching) return;
+    if (_suppressAutoSearchUntil != null &&
+        DateTime.now().isBefore(_suppressAutoSearchUntil!)) {
       return;
     }
     final target = position.target;

@@ -241,7 +241,10 @@ class _MainNavigationState extends State<MainNavigation> {
         duration: _navAnimDuration,
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.only(bottom: glassBodyPadding),
-        child: _pages[_currentIndex],
+        child: IndexedStack(
+          index: _currentIndex,
+          children: _pages,
+        ),
       ),
       bottomNavigationBar: _buildBottomNavBar(colorScheme, useGlass),
     );

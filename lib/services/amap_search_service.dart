@@ -51,7 +51,11 @@ class AmapSearchService {
           jsonDecode(response.body) as Map<String, dynamic>;
       if (json['status'] != '1') {
         final info = json['info'] as String? ?? '搜索失败';
-        return ApiResponse.error(info);
+        final infoCode = json['infocode']?.toString();
+        final message = infoCode == null || infoCode.isEmpty
+            ? info
+            : '$info ($infoCode)';
+        return ApiResponse.error(message);
       }
 
       final pois = (json['pois'] as List<dynamic>? ?? []);
@@ -117,18 +121,18 @@ class AmapSearchService {
       }
 
       return ApiResponse.success(results);
-    } catch (_) {
-      return ApiResponse.error('搜索失败，请稍后重试');
+    } catch (e) {
+      return ApiResponse.error('搜索失败，请稍后重试'+e.toString());
     }
   }
 
   String _buildAddress(Map<String, dynamic> item) {
-    final address = item['address'] as String?;
+    final address = _readString(item['address']);
     if (address != null && address.isNotEmpty) return address;
 
-    final province = item['pname'] as String?;
-    final city = item['cityname'] as String?;
-    final district = item['adname'] as String?;
+    final province = _readString(item['pname']);
+    final city = _readString(item['cityname']);
+    final district = _readString(item['adname']);
     final parts = <String>[
       if (province != null && province.isNotEmpty) province,
       if (city != null && city.isNotEmpty) city,
@@ -147,11 +151,28 @@ class AmapSearchService {
   }
 
   String? _parseBusinessTime(Map<String, dynamic> item) {
-    final value = item['business_time'] ?? item['businessTime'];
-    if (value is String && value.trim().isNotEmpty) {
+    final value = _readString(item['business_time'] ?? item['businessTime']);
+    if (value != null && value.trim().isNotEmpty) {
       return value.trim();
     }
     return null;
+  }
+
+  String? _readString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    if (value is List) {
+      final parts = value
+          .map((item) => item?.toString())
+          .where((item) => item != null && item!.trim().isNotEmpty)
+          .map((item) => item!.trim())
+          .toList();
+      if (parts.isNotEmpty) {
+        return parts.join(' · ');
+      }
+      return null;
+    }
+    return value.toString();
   }
 
   String? _formatDistance(dynamic distanceValue) {
