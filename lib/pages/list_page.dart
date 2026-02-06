@@ -582,6 +582,7 @@ class _ListPageState extends State<ListPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final distance = location.distance;
     final ratingText = location.rating <= 0 ? '暂无评分' : location.rating.toString();
+    final imageUrl = location.imageUrl;
     return Card(
       color: colorScheme.surfaceContainer,
       elevation: 0,
@@ -609,25 +610,26 @@ class _ListPageState extends State<ListPage> {
               },
               child: Row(
                 children: [
-                  Container(
+                  SizedBox(
                     width: 120,
                     height: 140,
-                    decoration: BoxDecoration(
-                      borderRadius:
-                          const BorderRadius.horizontal(left: Radius.circular(16)),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          colorScheme.primaryContainer,
-                          colorScheme.primary.withOpacity(0.9),
-                        ],
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(16),
                       ),
-                    ),
-                    child: Icon(
-                      Icons.wc,
-                      size: 50,
-                      color: colorScheme.onPrimaryContainer.withOpacity(0.8),
+                      child: imageUrl != null && imageUrl.isNotEmpty
+                          ? Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return _buildFallbackThumbnail(colorScheme);
+                              },
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return _buildFallbackThumbnail(colorScheme);
+                              },
+                            )
+                          : _buildFallbackThumbnail(colorScheme),
                     ),
                   ),
                   Expanded(
@@ -782,6 +784,28 @@ class _ListPageState extends State<ListPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFallbackThumbnail(ColorScheme colorScheme) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme.primaryContainer,
+            colorScheme.primary.withOpacity(0.9),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.wc,
+          size: 50,
+          color: colorScheme.onPrimaryContainer.withOpacity(0.8),
+        ),
       ),
     );
   }

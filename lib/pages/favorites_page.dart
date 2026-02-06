@@ -12,10 +12,10 @@ class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
   @override
-  State<FavoritesPage> createState() => _FavoritesPageState();
+  State<FavoritesPage> createState() => FavoritesPageState();
 }
 
-class _FavoritesPageState extends State<FavoritesPage> {
+class FavoritesPageState extends State<FavoritesPage> {
   final LocationService _locationService = LocationService();
   List<Location> _favorites = [];
   bool _isLoading = true;
@@ -25,6 +25,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
   void initState() {
     super.initState();
     _loadFavorites();
+  }
+
+  Future<void> refresh() async {
+    await _loadFavorites();
   }
 
   Future<void> _loadFavorites() async {
@@ -148,6 +152,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   Widget _buildFavoriteCard(Location location) {
     final colorScheme = Theme.of(context).colorScheme;
+    final imageUrl = location.imageUrl;
     return Card(
       color: colorScheme.surfaceContainer,
       shape: RoundedRectangleBorder(
@@ -174,25 +179,26 @@ class _FavoritesPageState extends State<FavoritesPage> {
               },
               child: Row(
                 children: [
-                  Container(
+                  SizedBox(
                     width: 120,
                     height: 140,
-                    decoration: BoxDecoration(
-                      borderRadius:
-                          const BorderRadius.horizontal(left: Radius.circular(16)),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          colorScheme.primaryContainer,
-                          colorScheme.primary.withOpacity(0.9),
-                        ],
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(16),
                       ),
-                    ),
-                    child: Icon(
-                      Icons.wc,
-                      size: 50,
-                      color: colorScheme.onPrimaryContainer.withOpacity(0.8),
+                      child: imageUrl != null && imageUrl.isNotEmpty
+                          ? Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return _buildFallbackThumbnail(colorScheme);
+                              },
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return _buildFallbackThumbnail(colorScheme);
+                              },
+                            )
+                          : _buildFallbackThumbnail(colorScheme),
                     ),
                   ),
                   Expanded(
@@ -349,6 +355,28 @@ class _FavoritesPageState extends State<FavoritesPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFallbackThumbnail(ColorScheme colorScheme) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme.primaryContainer,
+            colorScheme.primary.withOpacity(0.9),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.wc,
+          size: 50,
+          color: colorScheme.onPrimaryContainer.withOpacity(0.8),
+        ),
       ),
     );
   }

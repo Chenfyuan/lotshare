@@ -199,13 +199,15 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
   static const Duration _navAnimDuration = Duration(milliseconds: 220);
+  final GlobalKey<FavoritesPageState> _favoritesKey =
+      GlobalKey<FavoritesPageState>();
 
-  final List<Widget> _pages = const [
-    ExplorePage(),
-    ListPage(),
-    PublishPage(),
-    FavoritesPage(),
-    ProfilePage(),
+  late final List<Widget> _pages = [
+    const ExplorePage(),
+    const ListPage(),
+    const PublishPage(),
+    FavoritesPage(key: _favoritesKey),
+    const ProfilePage(),
   ];
 
   void _onItemTapped(int index) {
@@ -215,6 +217,11 @@ class _MainNavigationState extends State<MainNavigation> {
       setState(() {
         _currentIndex = index;
       });
+      if (index == 3) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _favoritesKey.currentState?.refresh();
+        });
+      }
     }
   }
 

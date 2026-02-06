@@ -73,6 +73,7 @@ class _ExplorePageState extends State<ExplorePage> {
   DateTime? _suppressAutoSearchUntil;
   int _searchToken = 0;
   LatLng? _lastSearchCenter;
+  Timer? _initialLocateRetry;
 
   // 底部面板当前展开比例
   final ValueNotifier<double> _sheetExtent =
@@ -104,6 +105,7 @@ class _ExplorePageState extends State<ExplorePage> {
     _locationPlugin.dispose();
     _sheetExtent.dispose();
     _cameraMoveDebounce?.cancel();
+    _initialLocateRetry?.cancel();
     super.dispose();
   }
 
@@ -144,11 +146,24 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Future<void> _bootstrapLocation() async {
     // 启动时尝试获取定位并移动相机
-    final target = await _requestCurrentLocation(showErrors: false);
+    final target = await _requestCurrentLocation(showErrors: true);
     await _runPresetSearch(
       _defaultPreset,
       center: target ?? LatLng(defaultLatitude, defaultLongitude),
     );
+    if (target == null) {
+      _scheduleInitialLocateRetry();
+    }
+  }
+
+  void _scheduleInitialLocateRetry() {
+    if (_initialLocateRetry != null) return;
+    _initialLocateRetry = Timer(const Duration(seconds: 2), () async {
+      _initialLocateRetry = null;
+      final target = await _requestCurrentLocation(showErrors: false);
+      if (target == null || !mounted) return;
+      await _runPresetSearch(_activePreset ?? _defaultPreset, center: target);
+    });
   }
 
   @override
@@ -242,7 +257,11 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Future<void> _runPresetSearch(_SearchPreset preset, {LatLng? center}) async {
+  Future<void> _runPresetSearch(
+    _SearchPreset preset, {
+    LatLng? center,
+    bool autoFit = true,
+  }) async {
     final fallbackCenter =
         center ?? _userLocation ?? LatLng(defaultLatitude, defaultLongitude);
     final token = ++_searchToken;
@@ -282,7 +301,9 @@ class _ExplorePageState extends State<ExplorePage> {
         );
         _selectedLocation =
             _searchResults.isNotEmpty ? _searchResults.first : null;
-        _fitSearchResults();
+        if (autoFit) {
+          _fitSearchResults();
+        }
       } else {
         _searchError = response.message ?? '搜索失败';
         _searchResults = [];
@@ -290,8 +311,15 @@ class _ExplorePageState extends State<ExplorePage> {
     });
   }
 
-  Future<void> _searchNearbyToilets(LatLng center) async {
-    await _runPresetSearch(_activePreset ?? _defaultPreset, center: center);
+  Future<void> _searchNearbyToilets(
+    LatLng center, {
+    bool autoFit = true,
+  }) async {
+    await _runPresetSearch(
+      _activePreset ?? _defaultPreset,
+      center: center,
+      autoFit: autoFit,
+    );
   }
 
   void _fitSearchResults() {
@@ -1548,12 +1576,12 @@ class _ExplorePageState extends State<ExplorePage> {
     // 定位按钮：优先用缓存位置
     if (_userLocation != null) {
       _moveCameraTo(_userLocation!, zoom: 16, suppressAutoSearch: true);
-      await _searchNearbyToilets(_userLocation!);
+      await _searchNearbyToilets(_userLocation!, autoFit: false);
       return;
     }
     final target = await _requestCurrentLocation(showErrors: true);
     if (target != null) {
-      await _searchNearbyToilets(target);
+      await _searchNearbyToilets(target, autoFit: false);
     }
   }
 
@@ -1592,10 +1620,10 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Future<LatLng?> _requestCurrentLocation({required bool showErrors}) async {
     // 发起定位请求并更新地图
-    if (_isLocating)
-      setState(() {
-        _isLocating = true;
-      });
+    if (_isLocating) return _userLocation;
+    setState(() {
+      _isLocating = true;
+    });
 
     try {
       if (_userLocation != null && _isLocationFresh()) {
