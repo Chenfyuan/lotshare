@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
 import '../main.dart';
 import '../widgets/m3_rating_bar.dart';
+import '../widgets/app_toast.dart';
 
 class PublishPage extends StatefulWidget {
   const PublishPage({super.key});
@@ -564,9 +565,7 @@ class _PublishPageState extends State<PublishPage> {
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    showAppToast(context, message);
   }
 
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {

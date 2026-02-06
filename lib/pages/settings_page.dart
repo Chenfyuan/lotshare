@@ -3,6 +3,7 @@ import 'about_page.dart';
 import '../main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/glass_widgets.dart';
+import '../utils/map_launcher.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -22,6 +23,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _highContrast = false;
   bool _voiceGuide = false;
   bool _accessibilityFirst = true;
+  String? _preferredMapId;
 
   @override
   void initState() {
@@ -31,9 +33,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    final preferredMapId = await MapLauncher.getPreferredMapId();
     if (!mounted) return;
     setState(() {
       _prefs = prefs;
+      _preferredMapId = preferredMapId;
       _notificationsEnabled =
           prefs.getBool(_notificationsKey) ?? _notificationsEnabled;
       final lastClear = prefs.getInt(_lastCacheClearAtKey);
@@ -107,6 +111,43 @@ class _SettingsPageState extends State<SettingsPage> {
                         _lastCacheClearAt!.millisecondsSinceEpoch,
                       );
                       _showToast(context, '缓存已清理');
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: Icons.map_outlined,
+                    title: '默认地图',
+                    subtitle: '用于导航时优先打开的地图',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _preferredMapId == null
+                              ? '未设置'
+                              : MapLauncher.displayNameForId(
+                                  _preferredMapId!,
+                                ),
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.chevron_right,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    onTap: () async {
+                      await MapLauncher.selectPreferredMap(
+                        context,
+                        useGlass: useGlass,
+                      );
+                      final preferred =
+                          await MapLauncher.getPreferredMapId();
+                      if (!mounted) return;
+                      setState(() {
+                        _preferredMapId = preferred;
+                      });
                     },
                   ),
                   const SizedBox(height: 8),

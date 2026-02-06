@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'api_response.dart';
 
@@ -5,6 +7,7 @@ class LocationService {
   static final LocationService _instance = LocationService._internal();
   factory LocationService() => _instance;
   LocationService._internal();
+  static const String _favoritesKey = 'favorite_locations';
 
   /// 获取附近的洗手间位置列表
   /// 
@@ -212,11 +215,14 @@ class LocationService {
   /// 返回: 包含操作结果的 ApiResponse（true 表示成功）
   Future<ApiResponse<bool>> toggleFavorite(String locationId) async {
     await Future.delayed(const Duration(milliseconds: 300));
-
-    return ApiResponse.success(
-      true,
-      message: '收藏状态已更新',
-    );
+    final favorites = await _loadFavorites();
+    final exists = favorites.indexWhere((item) => item.id == locationId);
+    if (exists >= 0) {
+      favorites.removeAt(exists);
+      await _saveFavorites(favorites);
+      return ApiResponse.success(true, message: '已取消收藏');
+    }
+    return ApiResponse.error('未找到该收藏');
   }
 
   /// 获取用户收藏的位置列表
@@ -224,46 +230,49 @@ class LocationService {
   /// 返回: 包含收藏位置列表的 ApiResponse
   Future<ApiResponse<List<Location>>> getFavorites() async {
     await Future.delayed(const Duration(milliseconds: 400));
-
-    final mockFavorites = [
-      Location(
-        id: '1',
-        name: '人民广场公共洗手间',
-        address: '黄浦区南京西路128号',
-        latitude: 31.2304,
-        longitude: 121.4737,
-        rating: 4.5,
-        reviewCount: 128,
-        imageUrl: 'https://via.placeholder.com/400x250',
-        facilities: ['有纸巾', '无障碍', '免费'],
-        tags: ['无障碍', '150m'],
-        status: '开放中',
-        distance: '150m',
-        isFavorite: true,
-        isRecommended: true,
-        openingHours: '24小时',
-      ),
-      Location(
-        id: '2',
-        name: 'K11 购物中心洗手间',
-        address: '淮海中路300号地下二层',
-        latitude: 31.2240,
-        longitude: 121.4690,
-        rating: 4.9,
-        reviewCount: 256,
-        imageUrl: 'https://via.placeholder.com/400x250',
-        facilities: ['有纸巾', '有热水', '母婴室'],
-        tags: ['母婴室', '450m'],
-        distance: '450m',
-        isFavorite: true,
-        isRecommended: false,
-        openingHours: '10:00-22:00',
-      ),
-    ];
-
+    final favorites = await _loadFavorites();
     return ApiResponse.success(
-      mockFavorites,
+      favorites,
       message: '获取收藏列表成功',
     );
+  }
+
+  Future<ApiResponse<bool>> addFavorite(Location location) async {
+    await Future.delayed(const Duration(milliseconds: 200));
+    final favorites = await _loadFavorites();
+    if (favorites.any((item) => item.id == location.id)) {
+      return ApiResponse.success(true, message: '已在收藏中');
+    }
+    favorites.add(location.copyWith(isFavorite: true));
+    await _saveFavorites(favorites);
+    return ApiResponse.success(true, message: '已加入收藏');
+  }
+
+  Future<ApiResponse<bool>> removeFavorite(String locationId) async {
+    await Future.delayed(const Duration(milliseconds: 200));
+    final favorites = await _loadFavorites();
+    favorites.removeWhere((item) => item.id == locationId);
+    await _saveFavorites(favorites);
+    return ApiResponse.success(true, message: '已取消收藏');
+  }
+
+  Future<List<Location>> _loadFavorites() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawList = prefs.getStringList(_favoritesKey) ?? [];
+    final favorites = <Location>[];
+    for (final item in rawList) {
+      try {
+        final map = jsonDecode(item) as Map<String, dynamic>;
+        favorites.add(Location.fromJson(map));
+      } catch (_) {}
+    }
+    return favorites;
+  }
+
+  Future<void> _saveFavorites(List<Location> favorites) async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawList =
+        favorites.map((item) => jsonEncode(item.toJson())).toList();
+    await prefs.setStringList(_favoritesKey, rawList);
   }
 }
