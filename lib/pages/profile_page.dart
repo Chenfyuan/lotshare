@@ -3,7 +3,6 @@ import '../main.dart';
 import '../widgets/glass_widgets.dart';
 import '../models/models.dart';
 import '../services/services.dart';
-import '../pages/about_page.dart';
 import '../pages/settings_page.dart';
 import '../l10n/app_localizations.dart';
 

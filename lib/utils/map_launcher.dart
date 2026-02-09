@@ -331,7 +331,7 @@ class MapLauncher {
           id: 'amap',
           name: displayNameForId(context, 'amap'),
           uri: Uri.parse(
-            'amapuri://route/plan/?dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=0',
+            'amapuri://route/plan/?dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=2',
           ),
         ),
       if (isIOS)
@@ -339,7 +339,7 @@ class MapLauncher {
           id: 'amap',
           name: displayNameForId(context, 'amap'),
           uri: Uri.parse(
-            'iosamap://path?sourceApplication=lotshare&dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=0',
+            'iosamap://path?sourceApplication=lotshare&dlat=$lat&dlon=$lng&dname=$encodedLabel&dev=0&t=2',
           ),
         ),
       MapAppOption(
@@ -351,7 +351,7 @@ class MapLauncher {
           path: '/direction',
           queryParameters: {
             'destination': 'latlng:$lat,$lng|name:$encodedLabel',
-            'mode': 'driving',
+            'mode': 'walking',
             'coord_type': 'gcj02',
             'src': 'lotshare',
           },
@@ -365,7 +365,7 @@ class MapLauncher {
           host: 'map',
           path: '/routeplan',
           queryParameters: {
-            'type': 'drive',
+            'type': 'walk',
             'tocoord': '$lat,$lng',
             'to': encodedLabel,
             'referer': 'lotshare',
@@ -376,21 +376,21 @@ class MapLauncher {
         MapAppOption(
           id: 'google',
           name: displayNameForId(context, 'google'),
-          uri: Uri.parse('google.navigation:q=$lat,$lng'),
+          uri: Uri.parse('google.navigation:q=$lat,$lng&mode=w'),
         ),
       if (isIOS)
         MapAppOption(
           id: 'google',
           name: displayNameForId(context, 'google'),
           uri: Uri.parse(
-            'comgooglemaps://?daddr=$lat,$lng&directionsmode=driving',
+            'comgooglemaps://?daddr=$lat,$lng&directionsmode=walking',
           ),
         ),
       if (isIOS)
         MapAppOption(
           id: 'apple',
           name: displayNameForId(context, 'apple'),
-          uri: Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=d'),
+          uri: Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=w'),
         ),
       if (isAndroid)
         MapAppOption(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +39,13 @@ class _ExplorePageState extends State<ExplorePage>
   AMapController? _mapController;
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
   bool _locationInitialized = false;
+  BitmapDescriptor? _toiletMarkerIcon;
+  Uint8List? _toiletMarkerBytes;
+  int? _markerThemeKey;
+  BitmapDescriptor? _myLocationIcon;
+  Uint8List? _myLocationBytes;
+  int? _myLocationThemeKey;
+  final GlobalKey _mapKey = GlobalKey();
   static const List<_SearchPreset> _searchPresets = [
     _SearchPreset('附近厕所', '公共厕所|洗手间'),
     _SearchPreset('母婴室', '母婴室|育婴室|母婴护理室'),
@@ -91,14 +99,12 @@ class _ExplorePageState extends State<ExplorePage>
   Timer? _initialLocateRetry;
   bool _pendingInitialLocate = true;
   bool _needsPostPermissionLocate = false;
+  bool _isMarkerPopoverOpen = false;
 
   // 底部面板当前展开比例
   final ValueNotifier<double> _sheetExtent =
       ValueNotifier<double>(_sheetInitialSize);
 
-  // 默认位置（上海）
-  static const double defaultLatitude = 31.230416;
-  static const double defaultLongitude = 121.473701;
   static const double defaultZoom = 15.0;
   static const Duration _weatherCacheDuration = Duration(minutes: 10);
 
@@ -116,6 +122,13 @@ class _ExplorePageState extends State<ExplorePage>
     _loadLocations();
     _loadFavoriteIds();
     _bootstrapLocation();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ensureDynamicMarkerIcon();
+    _ensureMyLocationIcon();
   }
 
   @override
@@ -170,6 +183,134 @@ class _ExplorePageState extends State<ExplorePage>
       _initialLocateRetry = null;
       await _attemptInitialLocate(scheduleRetry: false);
     });
+  }
+
+  void _ensureDynamicMarkerIcon() {
+    final scheme = Theme.of(context).colorScheme;
+    final key = scheme.primary.value ^ scheme.onPrimary.value;
+    if (_markerThemeKey == key && _toiletMarkerIcon != null) return;
+    _markerThemeKey = key;
+    _buildDynamicMarkerIcon(scheme);
+  }
+
+  void _ensureMyLocationIcon() {
+    final scheme = Theme.of(context).colorScheme;
+    final key = scheme.primary.value ^ scheme.onPrimary.value;
+    if (_myLocationThemeKey == key && _myLocationIcon != null) return;
+    _myLocationThemeKey = key;
+    _buildMyLocationIcon(scheme);
+  }
+
+  Future<void> _buildDynamicMarkerIcon(ColorScheme scheme) async {
+    try {
+      final bytes = await _createMarkerBytes(scheme);
+      if (!mounted) return;
+      setState(() {
+        _toiletMarkerBytes = bytes;
+        _toiletMarkerIcon = BitmapDescriptor.fromBytes(bytes);
+      });
+    } catch (_) {
+      // fallback to default marker
+    }
+  }
+
+  Future<void> _buildMyLocationIcon(ColorScheme scheme) async {
+    try {
+      final bytes = await _createMyLocationBytes(scheme);
+      if (!mounted) return;
+      setState(() {
+        _myLocationBytes = bytes;
+        _myLocationIcon = BitmapDescriptor.fromBytes(bytes);
+      });
+    } catch (_) {
+      // fallback to default my location icon
+    }
+  }
+
+  Future<Uint8List> _createMarkerBytes(ColorScheme scheme) async {
+    final devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
+    const double logicalSize = 40;
+    final int imageSize = (logicalSize * devicePixelRatio).round();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.scale(devicePixelRatio);
+
+    final center = const Offset(logicalSize / 2, logicalSize / 2);
+    final radius = logicalSize / 2;
+    final shadowPaint = Paint()
+      ..color = Colors.black.withOpacity(0.25)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+    canvas.drawCircle(center.translate(0, 2), radius - 1, shadowPaint);
+
+    final fillPaint = Paint()..color = scheme.primary;
+    canvas.drawCircle(center, radius - 1, fillPaint);
+
+    final borderPaint = Paint()
+      ..color = scheme.onPrimary.withOpacity(0.18)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.drawCircle(center, radius - 1, borderPaint);
+
+    final icon = Icons.wc;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: logicalSize * 0.52,
+          color: scheme.onPrimary,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(
+        (logicalSize - textPainter.width) / 2,
+        (logicalSize - textPainter.height) / 2,
+      ),
+    );
+
+    final image = await recorder.endRecording().toImage(imageSize, imageSize);
+    final byteData = await image.toByteData(format: ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
+
+  Future<Uint8List> _createMyLocationBytes(ColorScheme scheme) async {
+    final devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
+    const double logicalSize = 40;
+    final int imageSize = (logicalSize * devicePixelRatio).round();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.scale(devicePixelRatio);
+
+    final icon = Icons.location_on;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: logicalSize,
+          color: scheme.primary,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(
+        (logicalSize - textPainter.width) / 2,
+        (logicalSize - textPainter.height) / 2,
+      ),
+    );
+
+    final image = await recorder.endRecording().toImage(imageSize, imageSize);
+    final byteData = await image.toByteData(format: ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
   }
 
   Future<void> _attemptInitialLocate({bool scheduleRetry = true}) async {
@@ -230,6 +371,7 @@ class _ExplorePageState extends State<ExplorePage>
     final filteredLocations =
         _searchQuery.isNotEmpty ? baseLocations : _applyFilter(baseLocations);
     // 根据列表生成 Marker
+    final markerIcon = _toiletMarkerIcon ?? BitmapDescriptor.defaultMarker;
     final markers = <Marker>{
       ...filteredLocations.map((location) {
         final isSelected = _selectedLocation?.id == location.id;
@@ -237,32 +379,51 @@ class _ExplorePageState extends State<ExplorePage>
           position: LatLng(location.latitude, location.longitude),
           alpha: isSelected ? 1.0 : 0.85,
           zIndex: isSelected ? 3 : 1,
-          icon: BitmapDescriptor.defaultMarker,
+          icon: markerIcon,
           onTap: (String _) => _handleMarkerTap(location),
         );
       }),
     };
 
-    return AMapWidget(
-      onMapCreated: (controller) {
-        _mapController = controller;
-        if (_lastKnownLocation != null) {
-          _moveCameraTo(
-            _lastKnownLocation!,
-            animate: false,
-            suppressAutoSearch: true,
-          );
-        }
-      },
-      onCameraMoveEnd: _handleCameraMoveEnd,
-      logoPosition: LogoPosition.BOTTOM_LEFT,
-      logoLeftMargin: 12,
-      logoBottomMargin: logoBottomMargin,
-      mapType: isDark ? MapType.night : MapType.normal,
-      initialCameraPosition: initialCamera,
-      markers: markers,
+    final myLocationStyle = MyLocationStyleOptions(
+      true,
+      icon: _myLocationIcon,
+      circleFillColor: Theme.of(context)
+          .colorScheme
+          .primary
+          .withOpacity(0.12),
+      circleStrokeColor: Theme.of(context)
+          .colorScheme
+          .primary
+          .withOpacity(0.5),
+      circleStrokeWidth: 1.2,
+    );
+    return SizedBox(
+      key: _mapKey,
+      child: AMapWidget(
+        myLocationStyleOptions: myLocationStyle,
+        onMapCreated: (controller) {
+          _mapController = controller;
+          if (_lastKnownLocation != null) {
+            _moveCameraTo(
+              _lastKnownLocation!,
+              animate: false,
+              suppressAutoSearch: true,
+            );
+          }
+        },
+        onCameraMoveEnd: _handleCameraMoveEnd,
+        logoPosition: LogoPosition.BOTTOM_LEFT,
+        logoLeftMargin: 12,
+        logoBottomMargin: logoBottomMargin,
+        mapType: isDark ? MapType.night : MapType.normal,
+        initialCameraPosition: initialCamera,
+        markers: markers,
+      ),
     );
   }
+
+  // 用户定位图标已改为地图默认 marker，不再叠加 UI 图层
 
   Widget _buildMapPlaceholder() {
     final colorScheme = Theme.of(context).colorScheme;
@@ -1618,7 +1779,7 @@ class _ExplorePageState extends State<ExplorePage>
       _selectedLocation = location;
     });
     _moveToLocation(location);
-    _showMarkerActionSheet(location);
+    _showMarkerActionPopover(location);
   }
 
   Future<void> _showMarkerActionSheet(Location location) async {
@@ -1711,6 +1872,177 @@ class _ExplorePageState extends State<ExplorePage>
           child: content,
         );
       },
+    );
+  }
+
+  Future<void> _showMarkerActionPopover(Location location) async {
+    if (!mounted || _mapController == null || _isMarkerPopoverOpen) return;
+    _isMarkerPopoverOpen = true;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final size = overlay.size;
+    final mapBox =
+        _mapKey.currentContext?.findRenderObject() as RenderBox?;
+    final coord = await _mapController!
+        .toScreenCoordinate(LatLng(location.latitude, location.longitude));
+    final dpr = MediaQuery.of(context).devicePixelRatio;
+    Offset origin = Offset(size.width / 2, size.height / 2);
+    if (mapBox != null) {
+      final mapOrigin = mapBox.localToGlobal(Offset.zero);
+      final markerGlobal = mapOrigin +
+          Offset(coord.x.toDouble() / dpr, coord.y.toDouble() / dpr);
+      origin = overlay.globalToLocal(markerGlobal);
+    }
+    const double cardWidth = 260;
+    const double cardHeight = 140;
+    const double markerHeight = 48;
+    const double margin = 12;
+    const double gap = 8;
+
+    double left = origin.dx - cardWidth / 2;
+    left = left.clamp(margin, size.width - cardWidth - margin);
+
+    double top = origin.dy + gap;
+    if (top + cardHeight > size.height - margin) {
+      top = origin.dy - cardHeight - gap - markerHeight;
+    }
+    top = top.clamp(margin, size.height - cardHeight - margin);
+
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'marker_actions',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (context, animation, secondaryAnimation) {
+        final colorScheme = Theme.of(context).colorScheme;
+        final content = _buildMarkerActionCard(
+          context,
+          colorScheme,
+          location,
+          useGlass,
+        );
+        return GestureDetector(
+          onTap: () => Navigator.of(context).pop(),
+          behavior: HitTestBehavior.opaque,
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.92, end: 1.0),
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutBack,
+                  child: content,
+                  builder: (context, value, child) {
+                    return Transform.scale(
+                      scale: value,
+                      alignment: Alignment.topCenter,
+                      child: Opacity(
+                        opacity: animation.value.clamp(0.0, 1.0),
+                        child: child,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    _isMarkerPopoverOpen = false;
+  }
+
+  Widget _buildMarkerActionCard(
+    BuildContext context,
+    ColorScheme colorScheme,
+    Location location,
+    bool useGlass,
+  ) {
+    final content = Container(
+      width: 260,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: useGlass ? Colors.transparent : colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.6)),
+        boxShadow: [
+          if (!useGlass)
+            BoxShadow(
+              color: Colors.black.withOpacity(0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            location.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            location.address,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if ((location.distance ?? '').isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    location.distance!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              IconButton(
+                onPressed: () async {
+                  Navigator.of(context).pop();
+                  await _openSystemNavigation(location);
+                },
+                icon: const Icon(Icons.navigation),
+                color: colorScheme.primary,
+                tooltip: context.l10n.tr('label_start_navigation'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (!useGlass) return content;
+    return GlassSurface(
+      blur: 22,
+      opacity: 0.75,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.6)),
+      child: content,
     );
   }
 
@@ -1967,6 +2299,7 @@ class _ExplorePageState extends State<ExplorePage>
       }
     }
   }
+
 
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
     // 权限检查与申请
@@ -2542,7 +2875,7 @@ class _ExplorePageState extends State<ExplorePage>
     _cameraMoveDebounce?.cancel();
     _cameraMoveDebounce = Timer(const Duration(milliseconds: 500), () {
       _lastSearchCenter = target;
-      _searchNearbyToilets(target);
+      _searchNearbyToilets(target, autoFit: false);
     });
   }
 }
