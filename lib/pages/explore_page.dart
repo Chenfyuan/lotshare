@@ -76,6 +76,7 @@ class _ExplorePageState extends State<ExplorePage>
   CameraPosition? _initialCameraPosition;
   String? _currentCityCode;
   String? _currentCityName;
+  bool _suspendMapForKeyboard = false;
   AmapWeatherInfo? _weatherInfo;
   bool _isWeatherLoading = false;
   DateTime? _lastWeatherAt;
@@ -121,7 +122,11 @@ class _ExplorePageState extends State<ExplorePage>
     // 初始化：加载列表数据 + 尝试定位
     _loadLocations();
     _loadFavoriteIds();
-    _bootstrapLocation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _bootstrapLocation();
+      }
+    });
   }
 
   @override
@@ -153,6 +158,20 @@ class _ExplorePageState extends State<ExplorePage>
     }
   }
 
+  @override
+  void didChangeMetrics() {
+    final viewInsets = WidgetsBinding.instance.window.viewInsets;
+    final isKeyboardOpen = viewInsets.bottom > 0;
+    if (isKeyboardOpen != _suspendMapForKeyboard && mounted) {
+      setState(() {
+        _suspendMapForKeyboard = isKeyboardOpen;
+        if (isKeyboardOpen) {
+          _mapController = null;
+        }
+      });
+    }
+  }
+
   Future<void> _loadLocations() async {
     // 拉取附近洗手间数据（当前使用默认坐标）
     setState(() {
@@ -174,7 +193,46 @@ class _ExplorePageState extends State<ExplorePage>
 
   Future<void> _bootstrapLocation() async {
     // 启动时尝试获取定位并移动相机
+    final allowed = await _showLocationConsentDialog();
+    if (!allowed) {
+      if (mounted) {
+        _showToast(context.l10n.tr('label_location_permission_denied'));
+      }
+      return;
+    }
     await _attemptInitialLocate();
+  }
+
+  Future<bool> _showLocationConsentDialog() async {
+    if (!mounted) return false;
+    final permission = defaultTargetPlatform == TargetPlatform.iOS
+        ? Permission.locationWhenInUse
+        : Permission.location;
+    final status = await permission.status;
+    if (status.isGranted) return true;
+    if (!context.mounted) return false;
+    final l10n = context.l10n;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(l10n.tr('label_location_request_title')),
+          content: Text(l10n.tr('label_location_request_body')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.tr('label_cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.tr('label_continue')),
+            ),
+          ],
+        );
+      },
+    );
+    return result == true;
   }
 
   void _scheduleInitialLocateRetry() {
@@ -359,6 +417,9 @@ class _ExplorePageState extends State<ExplorePage>
 
   Widget _buildMapView() {
     // 地图主体 + 标记渲染
+    if (_suspendMapForKeyboard) {
+      return _buildMapPlaceholder();
+    }
     final initialCamera = _initialCameraPosition;
     if (initialCamera == null) {
       return _buildMapPlaceholder();
@@ -375,13 +436,15 @@ class _ExplorePageState extends State<ExplorePage>
     final markers = <Marker>{
       ...filteredLocations.map((location) {
         final isSelected = _selectedLocation?.id == location.id;
-        return Marker(
+        final marker = Marker(
           position: LatLng(location.latitude, location.longitude),
           alpha: isSelected ? 1.0 : 0.85,
           zIndex: isSelected ? 3 : 1,
           icon: markerIcon,
           onTap: (String _) => _handleMarkerTap(location),
         );
+        marker.setIdForCopy('toilet_${location.id}');
+        return marker;
       }),
     };
 
@@ -2304,25 +2367,34 @@ class _ExplorePageState extends State<ExplorePage>
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
     // 权限检查与申请
     final serviceStatus = await Permission.location.serviceStatus;
-    if (!serviceStatus.isEnabled) {
+    final isServiceEnabled = serviceStatus.isEnabled;
+    if (!isServiceEnabled &&
+        defaultTargetPlatform == TargetPlatform.android) {
       if (showErrors) _showToast(context.l10n.tr('label_location_service_off'));
       return false;
     }
 
-    var status = await Permission.location.status;
+    final permission = defaultTargetPlatform == TargetPlatform.iOS
+        ? Permission.locationWhenInUse
+        : Permission.location;
+    var status = await permission.status;
+    debugPrint('Location permission initial status: $status');
     if (status.isDenied || status.isRestricted) {
-      status = await Permission.location.request();
+      status = await permission.request();
+      debugPrint('Location permission request result: $status');
     }
     if (status.isPermanentlyDenied) {
       if (showErrors) {
         _showToast(context.l10n.tr('label_location_permission_permanent'));
       }
+      await openAppSettings();
       return false;
     }
     if (!status.isGranted) {
       if (showErrors) {
         _showToast(context.l10n.tr('label_location_permission_denied'));
       }
+      await openAppSettings();
       return false;
     }
     if (_pendingInitialLocate) {

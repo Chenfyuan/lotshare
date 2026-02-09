@@ -13,6 +13,7 @@ import 'config/amap_config.dart';
 import 'package:amap_map/amap_map.dart';
 import 'package:fl_amap/fl_amap.dart';
 import 'l10n/app_localizations.dart';
+import 'utils/modal_insets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -296,23 +297,34 @@ class _MainNavigationState extends State<MainNavigation> {
     _pages[0] ??= _createPage(0);
     return Scaffold(
       extendBody: useGlass,
-      body: AnimatedPadding(
-        duration: _navAnimDuration,
-        curve: Curves.easeOutCubic,
-        padding: EdgeInsets.only(bottom: glassBodyPadding),
-        child: Stack(
-          children: List.generate(_pages.length, (index) {
-            final page = _pages[index];
-            if (page == null && index != _currentIndex) {
-              return const SizedBox.shrink();
-            }
-            final child = page ?? _createPage(index);
-            _pages[index] = child;
-            return Offstage(
-              offstage: _currentIndex != index,
-              child: child,
-            );
-          }),
+      body: ValueListenableBuilder<int>(
+        valueListenable: ModalInsetsController.activeCount,
+        builder: (context, count, child) {
+          if (count == 0) return child!;
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: mq.copyWith(viewInsets: EdgeInsets.zero),
+            child: child!,
+          );
+        },
+        child: AnimatedPadding(
+          duration: _navAnimDuration,
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.only(bottom: glassBodyPadding),
+          child: Stack(
+            children: List.generate(_pages.length, (index) {
+              final page = _pages[index];
+              if (page == null && index != _currentIndex) {
+                return const SizedBox.shrink();
+              }
+              final child = page ?? _createPage(index);
+              _pages[index] = child;
+              return Offstage(
+                offstage: _currentIndex != index,
+                child: child,
+              );
+            }),
+          ),
         ),
       ),
       bottomNavigationBar: _buildBottomNavBar(colorScheme, useGlass),

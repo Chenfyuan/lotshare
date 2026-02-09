@@ -7,6 +7,7 @@ import '../widgets/skeleton.dart';
 import '../widgets/glass_widgets.dart';
 import '../widgets/m3_rating_bar.dart';
 import '../l10n/app_localizations.dart';
+import '../utils/modal_insets.dart';
 
 class ReviewPage extends StatefulWidget {
   const ReviewPage({
@@ -239,6 +240,7 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   void _openWriteReviewSheet() {
+    ModalInsetsController.push();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -247,7 +249,7 @@ class _ReviewPageState extends State<ReviewPage> {
         placeName: widget.placeName,
         onSubmit: _handleSubmit,
       ),
-    );
+    ).whenComplete(ModalInsetsController.pop);
   }
 
   Future<void> _handleSubmit(ReviewDraft draft) async {
@@ -843,6 +845,7 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
     final colorScheme = Theme.of(context).colorScheme;
     final useGlass = AppThemeScope.of(context).useGlassEffect;
     return Padding(
+
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -904,18 +907,18 @@ class _WriteReviewSheetState extends State<_WriteReviewSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            M3RatingBar(
-              value: _rating.toDouble(),
-              onChanged: (value) {
-                setState(() {
-                  _rating = value.round().clamp(1, 5);
-                });
-              },
-              itemSize: 32,
-              allowHalf: false,
-              activeColor: colorScheme.tertiary,
-              inactiveColor: colorScheme.outlineVariant.withOpacity(0.9),
-            ),
+            // M3RatingBar(
+            //   value: _rating.toDouble(),
+            //   onChanged: (value) {
+            //     setState(() {
+            //       _rating = value.round().clamp(1, 5);
+            //     });
+            //   },
+            //   itemSize: 32,
+            //   allowHalf: false,
+            //   activeColor: colorScheme.tertiary,
+            //   inactiveColor: colorScheme.outlineVariant.withOpacity(0.9),
+            // ),
             const SizedBox(height: 8),
             TextField(
               controller: _controller,
