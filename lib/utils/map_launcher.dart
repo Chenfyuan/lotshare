@@ -299,8 +299,6 @@ class MapLauncher {
         return l10n.tr('label_map_google');
       case 'apple':
         return l10n.tr('label_map_apple');
-      case 'system':
-        return l10n.tr('label_map_system');
       default:
         return l10n.tr('label_map_unset');
     }
@@ -391,12 +389,6 @@ class MapLauncher {
           id: 'apple',
           name: displayNameForId(context, 'apple'),
           uri: Uri.parse('http://maps.apple.com/?daddr=$lat,$lng&dirflg=w'),
-        ),
-      if (isAndroid)
-        MapAppOption(
-          id: 'system',
-          name: displayNameForId(context, 'system'),
-          uri: Uri.parse('geo:$lat,$lng?q=$lat,$lng($encodedLabel)'),
         ),
     ];
   }

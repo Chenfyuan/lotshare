@@ -21,6 +21,7 @@ dependencies:
   dynamic_color: ^1.7.0
   shared_preferences: ^2.2.3
   http: ^1.2.2
+  dio: ^5.7.0
 
 dev_dependencies:
   flutter_test:

@@ -1,0 +1,78 @@
+import 'package:dio/dio.dart';
+import '../config/backend_config.dart';
+import '../models/metro_models.dart';
+
+class MetroService {
+  MetroService({Dio? dio}) : _dio = dio ?? _createDio();
+
+  static Dio _createDio() {
+    return Dio(
+      BaseOptions(
+        baseUrl: BackendConfig.baseUrl,
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
+        headers: {
+          'Accept': 'application/json',
+        },
+      ),
+    );
+  }
+
+  final Dio _dio;
+  List<MetroCity>? _citiesCache;
+  DateTime? _citiesCachedAt;
+  final Map<String, List<MetroLine>> _linesCache = {};
+  final Map<String, DateTime> _linesCachedAt = {};
+
+  static const Duration _cacheDuration = Duration(minutes: 5);
+
+  Future<List<MetroCity>> fetchCities({bool forceRefresh = false}) async {
+    if (!forceRefresh && _citiesCache != null && _citiesCachedAt != null) {
+      if (DateTime.now().difference(_citiesCachedAt!) < _cacheDuration) {
+        return _citiesCache!;
+      }
+    }
+    final response = await _dio.get('/api/v1/cities', queryParameters: {
+      'size': 200,
+      'sort': 'name,asc',
+    });
+    final data = response.data;
+    final content = _extractContent(data);
+    final cities = content.map((e) => MetroCity.fromJson(e)).toList();
+    _citiesCache = cities;
+    _citiesCachedAt = DateTime.now();
+    return cities;
+  }
+
+  Future<List<MetroLine>> fetchLines(String cityCode, {bool forceRefresh = false}) async {
+    if (!forceRefresh && _linesCache.containsKey(cityCode)) {
+      final cachedAt = _linesCachedAt[cityCode];
+      if (cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _cacheDuration) {
+        return _linesCache[cityCode]!;
+      }
+    }
+    final response = await _dio.get('/api/v1/lines', queryParameters: {
+      'cityCode': cityCode,
+      'size': 200,
+      'sort': 'name,asc',
+    });
+    final data = response.data;
+    final content = _extractContent(data);
+    final lines = content.map((e) => MetroLine.fromJson(e)).toList();
+    _linesCache[cityCode] = lines;
+    _linesCachedAt[cityCode] = DateTime.now();
+    return lines;
+  }
+
+  List<Map<String, dynamic>> _extractContent(dynamic data) {
+    if (data is Map<String, dynamic> && data['content'] is List) {
+      return List<Map<String, dynamic>>.from(data['content'] as List);
+    }
+    if (data is List) {
+      return List<Map<String, dynamic>>.from(data);
+    }
+    return <Map<String, dynamic>>[];
+  }
+}

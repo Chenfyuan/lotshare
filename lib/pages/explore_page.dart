@@ -40,20 +40,13 @@ class _ExplorePageState extends State<ExplorePage>
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
   bool _locationInitialized = false;
   BitmapDescriptor? _toiletMarkerIcon;
-  Uint8List? _toiletMarkerBytes;
   int? _markerThemeKey;
   BitmapDescriptor? _myLocationIcon;
-  Uint8List? _myLocationBytes;
   int? _myLocationThemeKey;
   final GlobalKey _mapKey = GlobalKey();
   static const List<_SearchPreset> _searchPresets = [
     _SearchPreset('附近厕所', '公共厕所|洗手间'),
     _SearchPreset('母婴室', '母婴室|育婴室|母婴护理室'),
-    _SearchPreset('无障碍', '无障碍|残障|无障碍厕所'),
-    _SearchPreset('24小时', '24小时|全天'),
-    _SearchPreset('有纸巾', '有纸巾|纸巾'),
-    _SearchPreset('有热水', '热水|温水'),
-    _SearchPreset('免费', '免费'),
   ];
   _SearchPreset? _activePreset;
 
@@ -264,7 +257,6 @@ class _ExplorePageState extends State<ExplorePage>
       final bytes = await _createMarkerBytes(scheme);
       if (!mounted) return;
       setState(() {
-        _toiletMarkerBytes = bytes;
         _toiletMarkerIcon = BitmapDescriptor.fromBytes(bytes);
       });
     } catch (_) {
@@ -277,7 +269,6 @@ class _ExplorePageState extends State<ExplorePage>
       final bytes = await _createMyLocationBytes(scheme);
       if (!mounted) return;
       setState(() {
-        _myLocationBytes = bytes;
         _myLocationIcon = BitmapDescriptor.fromBytes(bytes);
       });
     } catch (_) {
@@ -519,22 +510,103 @@ class _ExplorePageState extends State<ExplorePage>
     // 顶部工具条（预设 + 过滤 + 状态）
     final colorScheme = Theme.of(context).colorScheme;
     final useGlass = AppThemeScope.of(context).useGlassEffect;
+    final nearbyPreset = _searchPresets.firstWhere(
+      (preset) => preset.label == '附近厕所',
+      orElse: () => _searchPresets.first,
+    );
+    final motherPreset = _searchPresets.firstWhere(
+      (preset) => preset.label == '母婴室',
+      orElse: () => _searchPresets.first,
+    );
     return Positioned(
       top: MediaQuery.of(context).padding.top + 8,
-
       right: 20,
       child: Material(
         color: Colors.transparent,
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            _buildPresetMenu(),
+            _buildPresetPill(nearbyPreset, colorScheme, useGlass),
+            const SizedBox(height: 8),
+            _buildPresetPill(motherPreset, colorScheme, useGlass),
             if (_isLocating) ...[
-              const SizedBox(width: 8),
+              const SizedBox(height: 8),
               _buildLocatingPill(colorScheme, useGlass),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPresetPill(
+    _SearchPreset preset,
+    ColorScheme colorScheme,
+    bool useGlass,
+  ) {
+    final isSelected = _activePreset?.label == preset.label;
+    final textColor = isSelected
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurfaceVariant;
+    final borderColor =
+        isSelected ? colorScheme.primary : colorScheme.outlineVariant;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.wc,
+            size: 16,
+            color: textColor,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _presetLabel(preset, context),
+            style: TextStyle(
+              fontSize: 12,
+              color: textColor,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final base = Container(
+      height: _topBarHeight,
+      decoration: BoxDecoration(
+        color: isSelected
+            ? colorScheme.primaryContainer
+            : colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor.withOpacity(0.8)),
+      ),
+      child: content,
+    );
+
+    final pill = useGlass
+        ? GlassSurface(
+            blur: 18,
+            opacity: 0.75,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: borderColor.withOpacity(0.6)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? colorScheme.primaryContainer.withOpacity(0.45)
+                    : colorScheme.surface.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: SizedBox(height: _topBarHeight, child: content),
+            ),
+          )
+        : base;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => _handlePresetSelection(preset),
+      child: pill,
     );
   }
 
@@ -728,6 +800,10 @@ class _ExplorePageState extends State<ExplorePage>
     });
   }
 
+  Future<void> _handlePresetSelection(_SearchPreset preset) async {
+    await _runPresetSearch(preset);
+  }
+
   Future<void> _searchNearbyToilets(
     LatLng center, {
     bool autoFit = true,
@@ -806,7 +882,7 @@ class _ExplorePageState extends State<ExplorePage>
     return ChoiceChip(
       label: Text(_presetLabel(preset, context)),
       selected: isSelected,
-      onSelected: (_) => _runPresetSearch(preset),
+      onSelected: (_) => _handlePresetSelection(preset),
       showCheckmark: false,
       selectedColor: colorScheme.primaryContainer,
       backgroundColor: colorScheme.surface,
@@ -979,7 +1055,7 @@ class _ExplorePageState extends State<ExplorePage>
                   ? colorScheme.primary
                   : colorScheme.onSurfaceVariant,
             ),
-            onPressed: () => _runPresetSearch(preset),
+            onPressed: () => _handlePresetSelection(preset),
             child: Text(_presetLabel(preset, context)),
           ),
         );
@@ -2958,7 +3034,6 @@ class _SearchPreset {
   final String label;
   final String keywords;
 }
-
 
 class _MenuReveal extends StatefulWidget {
   const _MenuReveal({

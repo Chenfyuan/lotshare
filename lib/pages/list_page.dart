@@ -11,6 +11,8 @@ import '../widgets/app_toast.dart';
 import '../utils/map_launcher.dart';
 import '../l10n/app_localizations.dart';
 import 'review_page.dart';
+import '../services/metro_service.dart';
+import '../models/metro_models.dart';
 
 class ListPage extends StatefulWidget {
   const ListPage({super.key});
@@ -27,15 +29,17 @@ class _ListPageState extends State<ListPage> {
   static const int _maxPage = 5;
   static const List<_SearchPreset> _searchPresets = [
     _SearchPreset('附近厕所', '公共厕所|洗手间'),
+    _SearchPreset('地铁厕所', '地铁厕所|地铁站'),
     _SearchPreset('母婴室', '母婴室|育婴室|母婴护理室'),
-    _SearchPreset('无障碍', '无障碍|残障|无障碍厕所'),
-    _SearchPreset('24小时', '24小时|全天'),
-    _SearchPreset('有纸巾', '有纸巾|纸巾'),
-    _SearchPreset('有热水', '热水|温水'),
-    _SearchPreset('免费', '免费'),
   ];
   static const _SearchPreset _defaultPreset =
       _SearchPreset('附近厕所', '公共厕所|洗手间');
+
+  String? _subwayCityCode;
+  String? _subwayCityName;
+  List<String> _subwayLines = [];
+
+  final MetroService _metroService = MetroService();
 
   final AmapSearchService _searchService = AmapSearchService();
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
@@ -225,6 +229,49 @@ class _ListPageState extends State<ListPage> {
       _activeKeywords = preset.keywords;
     });
     await _refreshLocations(showErrors: false);
+  }
+
+  Future<void> _handlePresetSelection(_SearchPreset preset) async {
+    if (preset.label != '地铁厕所') {
+      await _runPresetSearch(preset);
+      return;
+    }
+
+    final result = await _openSubwayFilterSheet();
+    if (!mounted || result == null) return;
+
+    final keywords = _buildSubwayKeywords(result.cityName, result.lines);
+    setState(() {
+      _subwayCityCode = result.cityCode;
+      _subwayCityName = result.cityName;
+      _subwayLines = List<String>.from(result.lines);
+    });
+    await _runPresetSearch(_SearchPreset('地铁厕所', keywords));
+  }
+
+  String _buildSubwayKeywords(String? cityName, List<String> lines) {
+    final safeCity = (cityName == null || cityName.trim().isEmpty)
+        ? '地铁'
+        : cityName;
+    final lineText = lines.isEmpty ? '' : ' ${lines.join(' ')}';
+    final base = '$safeCity${lineText} 地铁厕所'.trim();
+    return '$base|地铁站';
+  }
+
+  Future<_SubwayFilterResult?> _openSubwayFilterSheet() async {
+    return showModalBottomSheet<_SubwayFilterResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return _SubwayFilterSheet(
+          metroService: _metroService,
+          initialCityCode: _subwayCityCode,
+          initialCityName: _subwayCityName ?? _currentLocationLabel,
+          initialLineNames: _subwayLines,
+        );
+      },
+    );
   }
 
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
@@ -435,9 +482,9 @@ class _ListPageState extends State<ListPage> {
             children: [
               Row(
                 children: [
-                  _buildPresetMenu(),
-                  const SizedBox(width: 8),
-                  if (_isLocating)
+                  _buildPresetRow(),
+                  if (_isLocating) ...[
+                    const SizedBox(width: 8),
                     SizedBox(
                       width: 18,
                       height: 18,
@@ -446,6 +493,7 @@ class _ListPageState extends State<ListPage> {
                         color: colorScheme.primary,
                       ),
                     ),
+                  ],
                   const Spacer(),
                   IconButton(
                     onPressed:
@@ -936,82 +984,28 @@ class _ListPageState extends State<ListPage> {
     );
   }
 
-  Widget _buildPresetMenu() {
+  Widget _buildPresetRow() {
     final colorScheme = Theme.of(context).colorScheme;
-    final selectedLabel = _presetLabel(_activePreset, context);
-    final shortLabel = selectedLabel.length > 4
-        ? '${selectedLabel.substring(0, 4)}…'
-        : selectedLabel;
-    final useGlass = AppThemeScope.of(context).useGlassEffect;
-    final menuRadius = BorderRadius.circular(18);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: MenuAnchor(
-        style: MenuStyle(
-          backgroundColor: WidgetStateProperty.all(
-            useGlass ? Colors.transparent : colorScheme.surface,
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: _searchPresets.map((preset) {
+        final isSelected = _activePreset.label == preset.label;
+        return ChoiceChip(
+          label: Text(_presetLabel(preset, context)),
+          selected: isSelected,
+          onSelected: (_) => _handlePresetSelection(preset),
+          showCheckmark: false,
+          selectedColor: colorScheme.primaryContainer,
+          backgroundColor: colorScheme.surface,
+          labelStyle: TextStyle(
+            color: isSelected
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurfaceVariant,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
           ),
-          surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-          elevation: WidgetStateProperty.all(useGlass ? 0 : 3),
-          shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(borderRadius: menuRadius),
-          ),
-          padding: WidgetStateProperty.all(
-            const EdgeInsets.symmetric(vertical: 6),
-          ),
-        ),
-        builder: (context, controller, child) {
-          return FilledButton.tonalIcon(
-            onPressed: () {
-              controller.isOpen ? controller.close() : controller.open();
-            },
-            icon: const Icon(Icons.tune),
-            label: Text(shortLabel),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: menuRadius,
-              ),
-            ),
-          );
-        },
-        menuChildren: [
-          _MenuRevealGroup(
-            child: useGlass
-                ? GlassSurface(
-                    blur: 28,
-                    opacity: 0.72,
-                    borderRadius: menuRadius,
-                    border: Border.all(
-                      color: colorScheme.outlineVariant.withOpacity(0.6),
-                    ),
-                    child: _buildPresetMenuItems(colorScheme),
-                  )
-                : _buildPresetMenuItems(colorScheme),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPresetMenuItems(ColorScheme colorScheme) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: _searchPresets.asMap().entries.map((entry) {
-        final index = entry.key;
-        final preset = entry.value;
-        final isSelected = preset.label == _activePreset.label;
-        return _MenuReveal(
-          delay: Duration(milliseconds: 24 * index),
-          child: MenuItemButton(
-            leadingIcon: Icon(
-              isSelected ? Icons.check_circle : Icons.circle_outlined,
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-            ),
-            onPressed: () => _runPresetSearch(preset),
-            child: Text(_presetLabel(preset, context)),
+          side: BorderSide(
+            color: isSelected ? colorScheme.primary : colorScheme.outline,
           ),
         );
       }).toList(),
@@ -1023,18 +1017,10 @@ class _ListPageState extends State<ListPage> {
     switch (preset.label) {
       case '附近厕所':
         return l10n.tr('preset_nearby');
+      case '地铁厕所':
+        return l10n.tr('preset_subway');
       case '母婴室':
         return l10n.tr('preset_mother');
-      case '无障碍':
-        return l10n.tr('preset_accessible');
-      case '24小时':
-        return l10n.tr('preset_24h');
-      case '有纸巾':
-        return l10n.tr('preset_tissue');
-      case '有热水':
-        return l10n.tr('preset_hot_water');
-      case '免费':
-        return l10n.tr('preset_free');
       default:
         return preset.label;
     }
@@ -1048,92 +1034,287 @@ class _SearchPreset {
   final String keywords;
 }
 
+class _SubwayFilterResult {
+  const _SubwayFilterResult(this.cityCode, this.cityName, this.lines);
+
+  final String cityCode;
+  final String cityName;
+  final List<String> lines;
+}
+
+class _SubwayFilterSheet extends StatefulWidget {
+  const _SubwayFilterSheet({
+    required this.metroService,
+    required this.initialLineNames,
+    this.initialCityCode,
+    this.initialCityName,
+  });
+
+  final MetroService metroService;
+  final String? initialCityCode;
+  final String? initialCityName;
+  final List<String> initialLineNames;
+
+  @override
+  State<_SubwayFilterSheet> createState() => _SubwayFilterSheetState();
+}
+
+class _SubwayFilterSheetState extends State<_SubwayFilterSheet> {
+  List<MetroCity> _cities = [];
+  List<MetroLine> _lines = [];
+  bool _loadingCities = true;
+  bool _loadingLines = false;
+  String? _error;
+  MetroCity? _selectedCity;
+  final Set<String> _selectedLineNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedLineNames.addAll(widget.initialLineNames);
+    _loadCities();
+  }
+
+  Future<void> _loadCities() async {
+    setState(() {
+      _loadingCities = true;
+      _error = null;
+    });
+    try {
+      final cities = await widget.metroService.fetchCities();
+      if (!mounted) return;
+      MetroCity? city;
+      if (widget.initialCityCode != null) {
+        for (final item in cities) {
+          if (item.code == widget.initialCityCode) {
+            city = item;
+            break;
+          }
+        }
+      }
+      if (city == null && widget.initialCityName != null) {
+        for (final item in cities) {
+          if (item.name == widget.initialCityName) {
+            city = item;
+            break;
+          }
+        }
+      }
+      city ??= cities.isNotEmpty ? cities.first : null;
+
+      setState(() {
+        _cities = cities;
+        _selectedCity = city;
+        _loadingCities = false;
+      });
+
+      if (city != null) {
+        await _loadLines(city.code);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingCities = false;
+        _error = '加载城市失败';
+      });
+    }
+  }
+
+  Future<void> _loadLines(String cityCode) async {
+    setState(() {
+      _loadingLines = true;
+      _error = null;
+    });
+    try {
+      final lines = await widget.metroService.fetchLines(cityCode);
+      if (!mounted) return;
+      setState(() {
+        _lines = lines;
+        _loadingLines = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingLines = false;
+        _error = '加载线路失败';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+    final sheetBody = Container(
+      decoration: BoxDecoration(
+        color: useGlass
+            ? colorScheme.surface.withOpacity(0.55)
+            : colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: colorScheme.outlineVariant),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 44,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '地铁厕所筛选',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '城市',
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_loadingCities)
+            LinearProgressIndicator(color: colorScheme.primary)
+          else if (_cities.isNotEmpty)
+            DropdownButtonFormField<MetroCity>(
+              value: _selectedCity,
+              items: _cities
+                  .map(
+                    (city) => DropdownMenuItem(
+                      value: city,
+                      child: Text(city.name),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  _selectedCity = value;
+                  _selectedLineNames.clear();
+                });
+                _loadLines(value.code);
+              },
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: colorScheme.surfaceContainerHigh,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: colorScheme.outlineVariant),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: colorScheme.outlineVariant),
+                ),
+              ),
+            )
+          else
+            Text(
+              '暂无城市数据',
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
+            ),
+          const SizedBox(height: 16),
+          Text(
+            '线路',
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_loadingLines)
+            LinearProgressIndicator(color: colorScheme.primary)
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _lines.map((line) {
+                final selected = _selectedLineNames.contains(line.name);
+                return FilterChip(
+                  selected: selected,
+                  label: Text(line.name),
+                  onSelected: (value) {
+                    setState(() {
+                      if (value) {
+                        _selectedLineNames.add(line.name);
+                      } else {
+                        _selectedLineNames.remove(line.name);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(color: colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(context.l10n.tr('label_cancel')),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: _selectedCity == null
+                    ? null
+                    : () {
+                        Navigator.pop(
+                          context,
+                          _SubwayFilterResult(
+                            _selectedCity!.code,
+                            _selectedCity!.name,
+                            _selectedLineNames.toList(),
+                          ),
+                        );
+                      },
+                child: Text(context.l10n.tr('label_confirm')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (!useGlass) {
+      return sheetBody;
+    }
+
+    return GlassSurface(
+      blur: 24,
+      opacity: 0.75,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      border: Border.all(
+        color: colorScheme.outlineVariant.withOpacity(0.6),
+      ),
+      child: sheetBody,
+    );
+  }
+}
+
 class _LocationCoordinate {
   const _LocationCoordinate(this.latitude, this.longitude, this.label);
 
   final double latitude;
   final double longitude;
   final String? label;
-}
-
-class _MenuReveal extends StatefulWidget {
-  const _MenuReveal({
-    required this.child,
-    this.delay = Duration.zero,
-  });
-
-  final Widget child;
-  final Duration delay;
-
-  @override
-  State<_MenuReveal> createState() => _MenuRevealState();
-}
-
-class _MenuRevealState extends State<_MenuReveal> {
-  bool _visible = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(widget.delay, () {
-      if (!mounted) return;
-      setState(() {
-        _visible = true;
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: _visible ? 1 : 0,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      child: AnimatedScale(
-        scale: _visible ? 1 : 0.96,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-class _MenuRevealGroup extends StatefulWidget {
-  const _MenuRevealGroup({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_MenuRevealGroup> createState() => _MenuRevealGroupState();
-}
-
-class _MenuRevealGroupState extends State<_MenuRevealGroup> {
-  bool _visible = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() {
-      if (!mounted) return;
-      setState(() {
-        _visible = true;
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: _visible ? 1 : 0,
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOutCubic,
-      child: AnimatedSlide(
-        offset: _visible ? Offset.zero : const Offset(0, -0.04),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        child: widget.child,
-      ),
-    );
-  }
 }
