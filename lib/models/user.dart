@@ -18,8 +18,10 @@ class User {
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
+    final idValue = json['id'];
+    final id = idValue == null ? '' : idValue.toString();
     return User(
-      id: json['id'] as String,
+      id: id,
       name: json['name'] as String,
       avatarUrl: json['avatarUrl'] as String?,
       level: json['level'] as String,
@@ -89,8 +91,10 @@ class Achievement {
   });
 
   factory Achievement.fromJson(Map<String, dynamic> json) {
+    final idValue = json['id'];
+    final id = idValue == null ? '' : idValue.toString();
     return Achievement(
-      id: json['id'] as String,
+      id: id,
       title: json['title'] as String,
       description: json['description'] as String,
       iconUrl: json['iconUrl'] as String,

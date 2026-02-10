@@ -43,7 +43,10 @@ class _ReviewPageState extends State<ReviewPage> {
       _errorMessage = null;
     });
 
-    final response = await _reviewService.getLocationReviews(widget.locationId);
+    final response = await _reviewService.getLocationReviews(
+      widget.locationId,
+      sort: _selectedSort == '最热' ? 'hot' : 'latest',
+    );
     if (!mounted) return;
 
     setState(() {
@@ -136,6 +139,7 @@ class _ReviewPageState extends State<ReviewPage> {
               setState(() {
                 _selectedSort = value;
               });
+              _loadReviews();
             },
           ),
           const SizedBox(height: 12),
@@ -274,12 +278,12 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   Future<void> _handleLike(Review review) async {
-    final response = await _reviewService.toggleLike(review.id);
+    final nextLiked = !review.isLiked;
+    final response = await _reviewService.toggleLike(review.id, liked: nextLiked);
     if (!mounted || !response.success) return;
     setState(() {
       _reviews = _reviews.map((item) {
         if (item.id != review.id) return item;
-        final nextLiked = !item.isLiked;
         return Review(
           id: item.id,
           locationId: item.locationId,

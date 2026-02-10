@@ -26,8 +26,10 @@ class Review {
   });
 
   factory Review.fromJson(Map<String, dynamic> json) {
+    final idValue = json['id'];
+    final id = idValue == null ? '' : idValue.toString();
     return Review(
-      id: json['id'] as String,
+      id: id,
       locationId: json['locationId'] as String,
       userId: json['userId'] as String,
       userName: json['userName'] as String,

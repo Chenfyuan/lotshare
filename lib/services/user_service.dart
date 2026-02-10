@@ -1,50 +1,40 @@
+import 'package:dio/dio.dart';
+import '../config/backend_config.dart';
 import '../models/models.dart';
 import 'api_response.dart';
 
 class UserService {
   static final UserService _instance = UserService._internal();
   factory UserService() => _instance;
-  UserService._internal();
+  UserService._internal() : _dio = _createDio();
+
+  static Dio _createDio() {
+    return Dio(
+      BaseOptions(
+        baseUrl: BackendConfig.baseUrl,
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
+        headers: {
+          'Accept': 'application/json',
+        },
+      ),
+    );
+  }
+
+  final Dio _dio;
 
   /// 获取当前登录用户的信息
   /// 
   /// 返回: 包含用户信息的 ApiResponse
   Future<ApiResponse<User>> getCurrentUser() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    final mockUser = User(
-      id: '1',
-      name: '张三',
-      avatarUrl: null,
-      level: 'LV.5 探索者',
-      points: 1250,
-      stats: UserStats(
-        contributions: 23,
-        favorites: 45,
-        reviews: 18,
-      ),
-      achievements: [
-        Achievement(
-          id: 'a1',
-          title: '首次贡献',
-          description: '完成第一次地点贡献',
-          iconUrl: 'https://via.placeholder.com/100',
-          earnedAt: DateTime.now().subtract(const Duration(days: 30)),
-        ),
-        Achievement(
-          id: 'a2',
-          title: '热心助人',
-          description: '累计贡献10个地点',
-          iconUrl: 'https://via.placeholder.com/100',
-          earnedAt: DateTime.now().subtract(const Duration(days: 15)),
-        ),
-      ],
-    );
-
-    return ApiResponse.success(
-      mockUser,
-      message: '获取用户信息成功',
-    );
+    try {
+      final response = await _dio.get('/api/v1/users/me');
+      final user = User.fromJson(response.data as Map<String, dynamic>);
+      return ApiResponse.success(user, message: '获取用户信息成功');
+    } catch (_) {
+      return ApiResponse.error('获取用户信息失败');
+    }
   }
 
   /// 更新用户个人资料
@@ -58,26 +48,19 @@ class UserService {
     String? name,
     String? avatarUrl,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-
-    final updatedUser = User(
-      id: '1',
-      name: name ?? '张三',
-      avatarUrl: avatarUrl,
-      level: 'LV.5 探索者',
-      points: 1250,
-      stats: UserStats(
-        contributions: 23,
-        favorites: 45,
-        reviews: 18,
-      ),
-      achievements: [],
-    );
-
-    return ApiResponse.success(
-      updatedUser,
-      message: '更新个人信息成功',
-    );
+    try {
+      final response = await _dio.patch(
+        '/api/v1/users/me',
+        data: {
+          'name': name,
+          'avatarUrl': avatarUrl,
+        },
+      );
+      final user = User.fromJson(response.data as Map<String, dynamic>);
+      return ApiResponse.success(user, message: '更新个人信息成功');
+    } catch (_) {
+      return ApiResponse.error('更新个人信息失败');
+    }
   }
 
   /// 获取用户统计数据
@@ -87,18 +70,13 @@ class UserService {
   /// 
   /// 返回: 包含用户统计数据的 ApiResponse（贡献数、收藏数、评论数）
   Future<ApiResponse<UserStats>> getUserStats(String userId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    final mockStats = UserStats(
-      contributions: 23,
-      favorites: 45,
-      reviews: 18,
-    );
-
-    return ApiResponse.success(
-      mockStats,
-      message: '获取用户统计成功',
-    );
+    try {
+      final response = await _dio.get('/api/v1/users/$userId/stats');
+      final stats = UserStats.fromJson(response.data as Map<String, dynamic>);
+      return ApiResponse.success(stats, message: '获取用户统计成功');
+    } catch (_) {
+      return ApiResponse.error('获取用户统计失败');
+    }
   }
 
   /// 获取用户的成就列表
@@ -108,36 +86,14 @@ class UserService {
   /// 
   /// 返回: 包含成就列表的 ApiResponse
   Future<ApiResponse<List<Achievement>>> getAchievements(String userId) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    final mockAchievements = [
-      Achievement(
-        id: 'a1',
-        title: '首次贡献',
-        description: '完成第一次地点贡献',
-        iconUrl: 'https://via.placeholder.com/100',
-        earnedAt: DateTime.now().subtract(const Duration(days: 30)),
-      ),
-      Achievement(
-        id: 'a2',
-        title: '热心助人',
-        description: '累计贡献10个地点',
-        iconUrl: 'https://via.placeholder.com/100',
-        earnedAt: DateTime.now().subtract(const Duration(days: 15)),
-      ),
-      Achievement(
-        id: 'a3',
-        title: '评论达人',
-        description: '累计发表20条评论',
-        iconUrl: 'https://via.placeholder.com/100',
-        earnedAt: DateTime.now().subtract(const Duration(days: 7)),
-      ),
-    ];
-
-    return ApiResponse.success(
-      mockAchievements,
-      message: '获取成就列表成功',
-    );
+    try {
+      final response = await _dio.get('/api/v1/users/$userId/achievements');
+      final list = _extractList(response.data);
+      final achievements = list.map((e) => Achievement.fromJson(e)).toList();
+      return ApiResponse.success(achievements, message: '获取成就列表成功');
+    } catch (_) {
+      return ApiResponse.error('获取成就列表失败');
+    }
   }
 
   /// 增加用户积分
@@ -147,13 +103,25 @@ class UserService {
   /// 
   /// 返回: 包含新的总积分的 ApiResponse
   Future<ApiResponse<int>> addPoints(int points) async {
-    await Future.delayed(const Duration(milliseconds: 200));
+    try {
+      final response = await _dio.post(
+        '/api/v1/users/1/points',
+        data: {'delta': points},
+      );
+      final value = response.data as int;
+      return ApiResponse.success(value, message: '积分增加成功');
+    } catch (_) {
+      return ApiResponse.error('积分增加失败');
+    }
+  }
 
-    final newPoints = 1250 + points;
-
-    return ApiResponse.success(
-      newPoints,
-      message: '积分增加成功',
-    );
+  List<Map<String, dynamic>> _extractList(dynamic data) {
+    if (data is List) {
+      return List<Map<String, dynamic>>.from(data);
+    }
+    if (data is Map<String, dynamic> && data['content'] is List) {
+      return List<Map<String, dynamic>>.from(data['content'] as List);
+    }
+    return <Map<String, dynamic>>[];
   }
 }

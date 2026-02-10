@@ -137,11 +137,16 @@ class _ProfilePageState extends State<ProfilePage> {
             CircleAvatar(
               radius: 50,
               backgroundColor: colorScheme.primaryContainer,
-              child: Icon(
-                Icons.person,
-                size: 60,
-                color: colorScheme.onPrimaryContainer,
-              ),
+              backgroundImage: _user!.avatarUrl != null && _user!.avatarUrl!.isNotEmpty
+                  ? NetworkImage(_user!.avatarUrl!)
+                  : null,
+              child: _user!.avatarUrl == null || _user!.avatarUrl!.isEmpty
+                  ? Icon(
+                      Icons.person,
+                      size: 60,
+                      color: colorScheme.onPrimaryContainer,
+                    )
+                  : null,
             ),
             Positioned(
               right: 0,
@@ -314,14 +319,7 @@ class _ProfilePageState extends State<ProfilePage> {
           icon: Icons.emoji_events_outlined,
           title: context.l10n.tr('label_achievement_badge'),
           subtitle: context.l10n.tr('label_achievement_badge_desc'),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('🏆', style: TextStyle(fontSize: 16)),
-              const SizedBox(width: 4),
-              Text('🥇', style: TextStyle(fontSize: 16)),
-            ],
-          ),
+          trailing: _buildAchievementIcons(colorScheme),
           onTap: () {},
         ),
       ],
@@ -407,6 +405,26 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
         onTap: onTap,
       ),
+    );
+  }
+
+  Widget _buildAchievementIcons(ColorScheme colorScheme) {
+    if (_user == null || _user!.achievements.isEmpty) {
+      return Icon(Icons.emoji_events, color: colorScheme.onSurfaceVariant);
+    }
+    final items = _user!.achievements.take(3).toList();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: items.map((achievement) {
+        return Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: CircleAvatar(
+            radius: 10,
+            backgroundColor: colorScheme.surface,
+            backgroundImage: NetworkImage(achievement.iconUrl),
+          ),
+        );
+      }).toList(),
     );
   }
 }

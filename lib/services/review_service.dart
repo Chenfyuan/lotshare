@@ -1,10 +1,28 @@
+import 'package:dio/dio.dart';
+import '../config/backend_config.dart';
 import '../models/models.dart';
 import 'api_response.dart';
 
 class ReviewService {
   static final ReviewService _instance = ReviewService._internal();
   factory ReviewService() => _instance;
-  ReviewService._internal();
+  ReviewService._internal() : _dio = _createDio();
+
+  static Dio _createDio() {
+    return Dio(
+      BaseOptions(
+        baseUrl: BackendConfig.baseUrl,
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
+        headers: {
+          'Accept': 'application/json',
+        },
+      ),
+    );
+  }
+
+  final Dio _dio;
 
   /// 获取指定位置的评论列表
   /// 
@@ -12,58 +30,22 @@ class ReviewService {
   /// - [locationId] 位置 ID
   /// 
   /// 返回: 包含评论列表的 ApiResponse
-  Future<ApiResponse<List<Review>>> getLocationReviews(String locationId) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    final mockReviews = [
-      Review(
-        id: 'r1',
-        locationId: locationId,
-        userId: 'u1',
-        userName: '李四',
-        userAvatarUrl: null,
-        rating: 5.0,
-        comment: '非常干净整洁，设施齐全，强烈推荐！',
-        photos: [
-          'https://via.placeholder.com/300',
-          'https://via.placeholder.com/300',
-        ],
-        createdAt: DateTime.now().subtract(const Duration(days: 2)),
-        likeCount: 12,
-        isLiked: false,
-      ),
-      Review(
-        id: 'r2',
-        locationId: locationId,
-        userId: 'u2',
-        userName: '王五',
-        userAvatarUrl: null,
-        rating: 4.0,
-        comment: '位置很方便，就是人有点多。',
-        photos: [],
-        createdAt: DateTime.now().subtract(const Duration(days: 5)),
-        likeCount: 8,
-        isLiked: true,
-      ),
-      Review(
-        id: 'r3',
-        locationId: locationId,
-        userId: 'u3',
-        userName: '赵六',
-        userAvatarUrl: null,
-        rating: 4.5,
-        comment: '环境不错，有母婴室，很贴心。',
-        photos: ['https://via.placeholder.com/300'],
-        createdAt: DateTime.now().subtract(const Duration(days: 10)),
-        likeCount: 5,
-        isLiked: false,
-      ),
-    ];
-
-    return ApiResponse.success(
-      mockReviews,
-      message: '获取评论列表成功',
-    );
+  Future<ApiResponse<List<Review>>> getLocationReviews(
+    String locationId, {
+    String sort = 'latest',
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/api/v1/locations/$locationId/reviews',
+        queryParameters: {'sort': sort},
+      );
+      final data = response.data;
+      final list = _extractList(data);
+      final reviews = list.map((e) => Review.fromJson(e)).toList();
+      return ApiResponse.success(reviews, message: '获取评论列表成功');
+    } catch (_) {
+      return ApiResponse.error('获取评论列表失败');
+    }
   }
 
   /// 创建新的评论
@@ -81,26 +63,23 @@ class ReviewService {
     String? comment,
     List<String>? photos,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 600));
-
-    final newReview = Review(
-      id: 'r${DateTime.now().millisecondsSinceEpoch}',
-      locationId: locationId,
-      userId: '1',
-      userName: '张三',
-      userAvatarUrl: null,
-      rating: rating,
-      comment: comment,
-      photos: photos ?? [],
-      createdAt: DateTime.now(),
-      likeCount: 0,
-      isLiked: false,
-    );
-
-    return ApiResponse.success(
-      newReview,
-      message: '评论发布成功',
-    );
+    try {
+      final response = await _dio.post(
+        '/api/v1/locations/$locationId/reviews',
+        data: {
+          'userId': '1',
+          'userName': '张三',
+          'userAvatarUrl': null,
+          'rating': rating,
+          'comment': comment,
+          'photos': photos ?? [],
+        },
+      );
+      final review = Review.fromJson(response.data as Map<String, dynamic>);
+      return ApiResponse.success(review, message: '评论发布成功');
+    } catch (_) {
+      return ApiResponse.error('评论发布失败');
+    }
   }
 
   /// 切换评论的点赞状态
@@ -109,13 +88,16 @@ class ReviewService {
   /// - [reviewId] 评论 ID
   /// 
   /// 返回: 包含操作结果的 ApiResponse（true 表示成功）
-  Future<ApiResponse<bool>> toggleLike(String reviewId) async {
-    await Future.delayed(const Duration(milliseconds: 200));
-
-    return ApiResponse.success(
-      true,
-      message: '点赞状态已更新',
-    );
+  Future<ApiResponse<bool>> toggleLike(String reviewId, {required bool liked}) async {
+    try {
+      await _dio.post(
+        '/api/v1/reviews/$reviewId/like',
+        data: {'liked': liked},
+      );
+      return ApiResponse.success(true, message: '点赞状态已更新');
+    } catch (_) {
+      return ApiResponse.error('点赞失败');
+    }
   }
 
   /// 举报评论
@@ -126,12 +108,15 @@ class ReviewService {
   /// 
   /// 返回: 包含操作结果的 ApiResponse（true 表示成功）
   Future<ApiResponse<bool>> reportReview(String reviewId, {String? reason}) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    return ApiResponse.success(
-      true,
-      message: '举报已提交',
-    );
+    try {
+      await _dio.post(
+        '/api/v1/reviews/$reviewId/report',
+        data: {'reason': reason},
+      );
+      return ApiResponse.success(true, message: '举报已提交');
+    } catch (_) {
+      return ApiResponse.error('举报失败');
+    }
   }
 
   /// 删除评论
@@ -141,12 +126,12 @@ class ReviewService {
   /// 
   /// 返回: 包含操作结果的 ApiResponse（true 表示删除成功）
   Future<ApiResponse<bool>> deleteReview(String reviewId) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    return ApiResponse.success(
-      true,
-      message: '评论删除成功',
-    );
+    try {
+      await _dio.delete('/api/v1/reviews/$reviewId');
+      return ApiResponse.success(true, message: '评论删除成功');
+    } catch (_) {
+      return ApiResponse.error('评论删除失败');
+    }
   }
 
   /// 获取指定用户的所有评论
@@ -156,40 +141,24 @@ class ReviewService {
   /// 
   /// 返回: 包含用户评论列表的 ApiResponse
   Future<ApiResponse<List<Review>>> getUserReviews(String userId) async {
-    await Future.delayed(const Duration(milliseconds: 400));
+    try {
+      final response = await _dio.get('/api/v1/users/$userId/reviews');
+      final data = response.data;
+      final list = _extractList(data);
+      final reviews = list.map((e) => Review.fromJson(e)).toList();
+      return ApiResponse.success(reviews, message: '获取用户评论成功');
+    } catch (_) {
+      return ApiResponse.error('获取用户评论失败');
+    }
+  }
 
-    final mockReviews = [
-      Review(
-        id: 'r1',
-        locationId: 'l1',
-        userId: userId,
-        userName: '张三',
-        userAvatarUrl: null,
-        rating: 5.0,
-        comment: '非常好的地方！',
-        photos: [],
-        createdAt: DateTime.now().subtract(const Duration(days: 3)),
-        likeCount: 15,
-        isLiked: false,
-      ),
-      Review(
-        id: 'r2',
-        locationId: 'l2',
-        userId: userId,
-        userName: '张三',
-        userAvatarUrl: null,
-        rating: 4.0,
-        comment: '还不错',
-        photos: ['https://via.placeholder.com/300'],
-        createdAt: DateTime.now().subtract(const Duration(days: 7)),
-        likeCount: 8,
-        isLiked: false,
-      ),
-    ];
-
-    return ApiResponse.success(
-      mockReviews,
-      message: '获取用户评论成功',
-    );
+  List<Map<String, dynamic>> _extractList(dynamic data) {
+    if (data is List) {
+      return List<Map<String, dynamic>>.from(data);
+    }
+    if (data is Map<String, dynamic> && data['content'] is List) {
+      return List<Map<String, dynamic>>.from(data['content'] as List);
+    }
+    return <Map<String, dynamic>>[];
   }
 }
