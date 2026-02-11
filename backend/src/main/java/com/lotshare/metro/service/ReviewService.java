@@ -50,7 +50,7 @@ public class ReviewService {
   }
 
   public Optional<ReviewResponse> toggleLike(Long reviewId, ReviewLikeRequest request) {
-    return reviewRepository.findById(reviewId).map(review -> {
+    return reviewRepository.findWithPhotosById(reviewId).map(review -> {
       int delta = request.liked() ? 1 : -1;
       review.setLikeCount(Math.max(0, review.getLikeCount() + delta));
       return toResponse(reviewRepository.save(review));
@@ -58,7 +58,7 @@ public class ReviewService {
   }
 
   public Optional<ReviewResponse> report(Long reviewId, ReviewReportRequest request) {
-    return reviewRepository.findById(reviewId).map(review -> {
+    return reviewRepository.findWithPhotosById(reviewId).map(review -> {
       review.setReportCount(review.getReportCount() + 1);
       return toResponse(reviewRepository.save(review));
     });

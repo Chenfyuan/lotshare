@@ -40,10 +40,18 @@ class _ListPageState extends State<ListPage> {
   List<String> _subwayLines = [];
 
   final MetroService _metroService = MetroService();
+  final FeaturedToiletService _featuredService = FeaturedToiletService();
 
   final AmapSearchService _searchService = AmapSearchService();
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
   final ScrollController _scrollController = ScrollController();
+  final ScrollController _rankingScrollController = ScrollController();
+  final TextEditingController _featuredProvinceController =
+      TextEditingController();
+  final TextEditingController _featuredCityController =
+      TextEditingController();
+  final TextEditingController _featuredKeywordController =
+      TextEditingController();
 
   List<Location> _locations = [];
   bool _isLoading = true;
@@ -64,6 +72,17 @@ class _ListPageState extends State<ListPage> {
   double? _currentLongitude;
   String? _currentLocationLabel;
 
+  List<FeaturedToilet> _featuredToilets = [];
+  bool _featuredLoading = true;
+  bool _featuredLoadingMore = false;
+  bool _featuredHasMore = true;
+  String? _featuredError;
+  int _featuredPage = 0;
+  String? _featuredProvince;
+  String? _featuredCity;
+  String? _featuredKeyword;
+  String _featuredSort = 'rank';
+
   bool get _isLocationPlatformSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -75,18 +94,95 @@ class _ListPageState extends State<ListPage> {
     _activePreset = _defaultPreset;
     _activeKeywords = _defaultPreset.keywords;
     _scrollController.addListener(_handleScroll);
+    _rankingScrollController.addListener(_handleRankingScroll);
     _bootstrap();
+    _loadFeaturedToilets(showErrors: false);
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _rankingScrollController.dispose();
+    _featuredProvinceController.dispose();
+    _featuredCityController.dispose();
+    _featuredKeywordController.dispose();
     _locationPlugin.dispose();
     super.dispose();
   }
 
   Future<void> _bootstrap() async {
     await _refreshLocations(showErrors: false);
+  }
+
+  void _handleRankingScroll() {
+    if (!_featuredHasMore || _featuredLoading || _featuredLoadingMore) return;
+    final position = _rankingScrollController.position;
+    if (!position.hasPixels || !position.hasViewportDimension) return;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _loadMoreFeatured();
+    }
+  }
+
+  Future<void> _loadFeaturedToilets({required bool showErrors}) async {
+    setState(() {
+      _featuredLoading = true;
+      _featuredError = null;
+      _featuredPage = 0;
+      _featuredHasMore = true;
+    });
+    try {
+      final result = await _featuredService.fetchFeatured(
+        page: 0,
+        size: _pageSize,
+        province: _featuredProvince,
+        city: _featuredCity,
+        keyword: _featuredKeyword,
+        sort: _mapFeaturedSort(_featuredSort),
+      );
+      if (!mounted) return;
+      setState(() {
+        _featuredToilets = result.items;
+        _featuredHasMore = result.page + 1 < result.totalPages;
+        _featuredLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _featuredLoading = false;
+        _featuredError = showErrors ? context.l10n.tr('label_load_failed') : null;
+      });
+    }
+  }
+
+  Future<void> _loadMoreFeatured() async {
+    if (_featuredLoadingMore || !_featuredHasMore) return;
+    setState(() {
+      _featuredLoadingMore = true;
+    });
+    try {
+      final nextPage = _featuredPage + 1;
+      final result = await _featuredService.fetchFeatured(
+        page: nextPage,
+        size: _pageSize,
+        province: _featuredProvince,
+        city: _featuredCity,
+        keyword: _featuredKeyword,
+        sort: _mapFeaturedSort(_featuredSort),
+      );
+      if (!mounted) return;
+      setState(() {
+        _featuredPage = nextPage;
+        _featuredToilets = [..._featuredToilets, ...result.items];
+        _featuredHasMore = result.page + 1 < result.totalPages;
+        _featuredLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _featuredLoadingMore = false;
+        _featuredHasMore = false;
+      });
+    }
   }
 
   void _handleScroll() {
@@ -524,8 +620,331 @@ class _ListPageState extends State<ListPage> {
   }
 
   Widget _buildRankingTab() {
-    return Center(
-      child: Text(context.l10n.tr('label_no_data')),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: _buildRankingHeader(),
+        ),
+        Expanded(
+          child: _buildRankingList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRankingHeader() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: _openFeaturedFilterSheet,
+              icon: const Icon(Icons.filter_list),
+              label: Text(context.l10n.tr('label_filter')),
+            ),
+            const SizedBox(width: 8),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                setState(() {
+                  _featuredSort = value;
+                });
+                _loadFeaturedToilets(showErrors: true);
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'rank',
+                  child: Text(context.l10n.tr('label_sort_rank')),
+                ),
+                PopupMenuItem(
+                  value: 'rating',
+                  child: Text(context.l10n.tr('label_sort_rating')),
+                ),
+                PopupMenuItem(
+                  value: 'latest',
+                  child: Text(context.l10n.tr('label_sort_latest_added')),
+                ),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceVariant,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.sort, size: 18, color: colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(
+                      _featuredSortLabel(context, _featuredSort),
+                      style: TextStyle(color: colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              onPressed: () => _loadFeaturedToilets(showErrors: true),
+              icon: const Icon(Icons.refresh),
+              tooltip: context.l10n.tr('label_refresh'),
+            ),
+          ],
+        ),
+        if (_featuredProvince != null ||
+            _featuredCity != null ||
+            _featuredKeyword != null) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
+              if (_featuredProvince != null && _featuredProvince!.isNotEmpty)
+                _buildFilterChip('省份: ${_featuredProvince!}'),
+              if (_featuredCity != null && _featuredCity!.isNotEmpty)
+                _buildFilterChip('城市: ${_featuredCity!}'),
+              if (_featuredKeyword != null && _featuredKeyword!.isNotEmpty)
+                _buildFilterChip('关键词: ${_featuredKeyword!}'),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String label) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          color: colorScheme.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRankingList() {
+    if (_featuredLoading) {
+      return ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: 5,
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => _buildSkeletonCard(),
+      );
+    }
+    if (_featuredError != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(_featuredError!),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => _loadFeaturedToilets(showErrors: true),
+              child: Text(context.l10n.tr('label_retry')),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_featuredToilets.isEmpty) {
+      return Center(
+        child: Text(context.l10n.tr('label_no_data')),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: () => _loadFeaturedToilets(showErrors: true),
+      child: ListView.separated(
+        controller: _rankingScrollController,
+        padding: const EdgeInsets.all(16),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: _featuredToilets.length + (_featuredHasMore ? 1 : 0),
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          if (index >= _featuredToilets.length) {
+            return _featuredLoadingMore
+                ? _buildLoadingMore()
+                : const SizedBox.shrink();
+          }
+          return _buildFeaturedCard(_featuredToilets[index]);
+        },
+      ),
+    );
+  }
+
+  Widget _buildFeaturedCard(FeaturedToilet toilet) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final hasPhoto = toilet.photoUrl != null && toilet.photoUrl!.isNotEmpty;
+    final canNavigate =
+        toilet.latitude != null && toilet.longitude != null;
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ReviewPage(
+                      placeName: toilet.name,
+                      locationId: toilet.id,
+                    ),
+                  ),
+                );
+              },
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                    child: SizedBox(
+                      width: 120,
+                      height: 140,
+                      child: hasPhoto
+                          ? Image.network(
+                              toilet.photoUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, _, __) => _buildFallbackThumbnail(colorScheme),
+                            )
+                          : _buildFallbackThumbnail(colorScheme),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            toilet.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          if (toilet.rating != null)
+                            Row(
+                              children: [
+                                Icon(Icons.star, size: 14, color: colorScheme.primary),
+                                const SizedBox(width: 4),
+                                Text(
+                                  toilet.rating!.toStringAsFixed(1),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          const SizedBox(height: 6),
+                          Text(
+                            toilet.address,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          if (toilet.openHours != null && toilet.openHours!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(Icons.schedule, size: 14, color: colorScheme.onSurfaceVariant),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    toilet.openHours!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (toilet.tags.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 4,
+                              children: toilet.tags.take(3).map((tag) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surfaceVariant,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    tag,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            width: 56,
+            height: 140,
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceVariant,
+              borderRadius:
+                  const BorderRadius.horizontal(right: Radius.circular(16)),
+            ),
+            child: InkWell(
+              onTap: canNavigate ? () => _openFeaturedNavigation(toilet) : null,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.navigation,
+                    color: canNavigate ? colorScheme.primary : colorScheme.outline,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.l10n.tr('label_navigation'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: canNavigate ? colorScheme.primary : colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -982,6 +1401,138 @@ class _ListPageState extends State<ListPage> {
       label: location.name,
       useGlass: AppThemeScope.of(context).useGlassEffect,
     );
+  }
+
+  Future<void> _openFeaturedNavigation(FeaturedToilet toilet) async {
+    if (toilet.latitude == null || toilet.longitude == null) return;
+    await MapLauncher.openNavigation(
+      context,
+      lat: toilet.latitude!,
+      lng: toilet.longitude!,
+      label: toilet.name,
+      useGlass: AppThemeScope.of(context).useGlassEffect,
+    );
+  }
+
+  void _openFeaturedFilterSheet() {
+    _featuredProvinceController.text = _featuredProvince ?? '';
+    _featuredCityController.text = _featuredCity ?? '';
+    _featuredKeywordController.text = _featuredKeyword ?? '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        final useGlass = AppThemeScope.of(context).useGlassEffect;
+        final content = Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildFilterField(
+                controller: _featuredProvinceController,
+                label: context.l10n.tr('label_filter_province'),
+              ),
+              const SizedBox(height: 12),
+              _buildFilterField(
+                controller: _featuredCityController,
+                label: context.l10n.tr('label_filter_city'),
+              ),
+              const SizedBox(height: 12),
+              _buildFilterField(
+                controller: _featuredKeywordController,
+                label: context.l10n.tr('label_filter_keyword'),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        _featuredProvinceController.clear();
+                        _featuredCityController.clear();
+                        _featuredKeywordController.clear();
+                      },
+                      child: Text(context.l10n.tr('label_clear')),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        setState(() {
+                          _featuredProvince = _featuredProvinceController.text.trim();
+                          _featuredCity = _featuredCityController.text.trim();
+                          _featuredKeyword = _featuredKeywordController.text.trim();
+                        });
+                        Navigator.pop(context);
+                        _loadFeaturedToilets(showErrors: true);
+                      },
+                      child: Text(context.l10n.tr('label_apply')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        return useGlass
+            ? GlassSurface(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                child: content,
+              )
+            : Container(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                child: content,
+              );
+      },
+    );
+  }
+
+  Widget _buildFilterField({
+    required TextEditingController controller,
+    required String label,
+  }) {
+    return TextField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  String _mapFeaturedSort(String sort) {
+    switch (sort) {
+      case 'rating':
+        return 'rating,desc';
+      case 'latest':
+        return 'createdAt,desc';
+      case 'rank':
+      default:
+        return 'rankScore,desc';
+    }
+  }
+
+  String _featuredSortLabel(BuildContext context, String sort) {
+    final l10n = context.l10n;
+    switch (sort) {
+      case 'rating':
+        return l10n.tr('label_sort_rating');
+      case 'latest':
+        return l10n.tr('label_sort_latest_added');
+      default:
+        return l10n.tr('label_sort_rank');
+    }
   }
 
   Widget _buildPresetRow() {
