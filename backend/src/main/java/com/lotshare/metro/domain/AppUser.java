@@ -5,6 +5,9 @@ import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+/**
+ * 用户实体：用于展示“我的”页所需的基础用户信息与统计。
+ */
 @Entity
 @Table(name = "users", indexes = {
     @Index(name = "idx_users_name", columnList = "name")

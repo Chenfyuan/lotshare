@@ -5,6 +5,9 @@ import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+/**
+ * 必拉榜公厕实体：用于展示全国精选公厕榜单。
+ */
 @Entity
 @Table(name = "featured_toilets", indexes = {
     @Index(name = "idx_featured_province_city", columnList = "province,city"),

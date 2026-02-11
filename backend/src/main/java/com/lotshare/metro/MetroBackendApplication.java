@@ -5,7 +5,10 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class MetroBackendApplication {
-  public static void main(String[] args) {
-    SpringApplication.run(MetroBackendApplication.class, args);
-  }
+    /**
+     * 应用入口。
+     */
+    public static void main(String[] args) {
+        SpringApplication.run(MetroBackendApplication.class, args);
+    }
 }

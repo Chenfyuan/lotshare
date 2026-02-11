@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class MetroImportController {
   private final MetroImportService importService;
 
+  /** 构造器注入导入服务。 */
   public MetroImportController(MetroImportService importService) {
     this.importService = importService;
   }
 
+  /** 通过 JSON 批量导入地铁数据。 */
   @PostMapping("/metro")
   public ResponseEntity<Void> importMetro(@Valid @RequestBody MetroImportRequest request) {
     importService.importMetro(request);

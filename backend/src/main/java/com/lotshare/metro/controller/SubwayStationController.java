@@ -22,10 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class SubwayStationController {
   private final SubwayStationService stationService;
 
+  /** 构造器注入站点服务。 */
   public SubwayStationController(SubwayStationService stationService) {
     this.stationService = stationService;
   }
 
+  /** 分页查询站点列表，可按城市/线路过滤。 */
   @GetMapping
   public Page<SubwayStationResponse> list(
       @RequestParam(required = false) String cityCode,
@@ -35,6 +37,7 @@ public class SubwayStationController {
     return stationService.listStations(cityCode, lineCode, pageable);
   }
 
+  /** 查询指定站点详情。 */
   @GetMapping("/{cityCode}/{lineCode}/{stationCode}")
   public ResponseEntity<SubwayStationResponse> get(
       @PathVariable String cityCode,
@@ -46,6 +49,7 @@ public class SubwayStationController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
+  /** 创建站点。 */
   @PostMapping
   public ResponseEntity<SubwayStationResponse> create(
       @Valid @RequestBody SubwayStationRequest request
@@ -55,6 +59,7 @@ public class SubwayStationController {
         .orElseGet(() -> ResponseEntity.badRequest().build());
   }
 
+  /** 更新站点信息。 */
   @PutMapping("/{cityCode}/{lineCode}/{stationCode}")
   public ResponseEntity<SubwayStationResponse> update(
       @PathVariable String cityCode,
@@ -67,6 +72,7 @@ public class SubwayStationController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
+  /** 删除站点。 */
   @DeleteMapping("/{cityCode}/{lineCode}/{stationCode}")
   public ResponseEntity<Void> delete(
       @PathVariable String cityCode,

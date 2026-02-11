@@ -7,6 +7,9 @@ import java.util.List;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+/**
+ * 评论实体：用于保存用户对厕所地点的评价信息。
+ */
 @Entity
 @Table(name = "reviews", indexes = {
     @Index(name = "idx_reviews_location", columnList = "location_id"),

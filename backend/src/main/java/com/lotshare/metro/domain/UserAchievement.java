@@ -3,6 +3,9 @@ package com.lotshare.metro.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
+/**
+ * 用户成就实体：用于展示用户已获得的徽章/成就。
+ */
 @Entity
 @Table(name = "user_achievements", indexes = {
     @Index(name = "idx_achievements_user", columnList = "user_id"),

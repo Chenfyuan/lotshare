@@ -17,6 +17,7 @@ public class MetroImportService {
   private final SubwayLineRepository lineRepository;
   private final SubwayStationRepository stationRepository;
 
+  /** 构造器注入地铁相关仓库。 */
   public MetroImportService(
       CityRepository cityRepository,
       SubwayLineRepository lineRepository,
@@ -27,6 +28,7 @@ public class MetroImportService {
     this.stationRepository = stationRepository;
   }
 
+  /** 导入城市、线路与站点数据（整批事务）。 */
   @Transactional
   public void importMetro(MetroImportRequest request) {
     City city = cityRepository.findByCode(request.cityCode())
