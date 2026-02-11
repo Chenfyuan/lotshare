@@ -123,4 +123,4 @@ POST /api/v1/import/metro
 - Spring Boot: [https://spring.io/projects/spring-boot](https://spring.io/projects/spring-boot)
 
 ## License
-本项目为专有软件（All Rights Reserved）。详见 `LICENSE` 文件。
+本项目采用自定义“源码可见、非商用、禁止修改/再发布”的许可证。详见 `LICENSE` 文件。

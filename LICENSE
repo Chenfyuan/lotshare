@@ -1,7 +1,54 @@
-Copyright (c) 2026 linwj44
-All Rights Reserved.
+LotShare Custom License (Source-Available, Non-Commercial, No-Derivatives)
 
-This source code and all related assets are proprietary and confidential.
-No license, express or implied, is granted to any party without a written
-agreement from the copyright holder. Unauthorized copying, modification,
-distribution, or use of this software is strictly prohibited.
+Copyright (c) 2026 chenfyuan
+
+【中文版本】
+本许可证为“源码可见、非商用、禁止修改/再发布”的自定义许可。
+
+在遵守以下条款的前提下，允许任何人获取本软件及相关文档（“软件”）并仅用于个人或内部的非商业用途：
+
+1. 禁止商业使用。
+   未经版权所有者事先书面许可，不得将本软件用于任何商业目的。
+
+2. 禁止修改或衍生。
+   未经版权所有者事先书面许可，不得修改、改编、翻译、反向工程或基于本软件创作衍生作品。
+
+3. 禁止再发布。
+   未经版权所有者事先书面许可，不得以任何方式再发布、再授权、出售、出租或转让本软件。
+
+4. 署名保留。
+   在任何允许的使用中，必须保留本版权声明。
+
+本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、适用性及不侵权担保。
+在任何情况下，作者或版权所有者均不对因使用本软件而产生的任何索赔、损害或其他责任负责。
+
+------------------------------------------------------------
+
+Permission is hereby granted to any person obtaining a copy of this software
+and associated documentation files (the "Software") to view and use the
+Software for personal or internal, non-commercial purposes only, subject to
+the following conditions:
+
+1. No Commercial Use.
+   You may not use the Software for commercial purposes without prior written
+   permission from the copyright holder.
+
+2. No Modifications or Derivatives.
+   You may not modify, adapt, translate, reverse engineer, or create
+   derivative works based on the Software without prior written permission
+   from the copyright holder.
+
+3. No Redistribution.
+   You may not redistribute, sublicense, sell, rent, or otherwise transfer
+   the Software without prior written permission from the copyright holder.
+
+4. Attribution.
+   Any permitted use must retain this copyright notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
