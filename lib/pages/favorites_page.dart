@@ -18,13 +18,16 @@ class FavoritesPage extends StatefulWidget {
 
 class FavoritesPageState extends State<FavoritesPage> {
   final LocationService _locationService = LocationService();
+  final TextEditingController _searchController = TextEditingController();
   List<Location> _favorites = [];
   bool _isLoading = true;
   String? _errorMessage;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
+    _searchController.addListener(_onSearchChanged);
     _loadFavorites();
   }
 
@@ -51,6 +54,13 @@ class FavoritesPageState extends State<FavoritesPage> {
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _searchController.removeListener(_onSearchChanged);
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -106,17 +116,33 @@ class FavoritesPageState extends State<FavoritesPage> {
       );
     }
 
+    final filteredFavorites = _filteredFavorites;
+
     return RefreshIndicator(
       onRefresh: _loadFavorites,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
           _buildSearchBar(),
           const SizedBox(height: 20),
-          ..._favorites.map((location) => Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _buildFavoriteCard(location),
-              )),
+          if (filteredFavorites.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 48),
+              child: Center(
+                child: Text(
+                  context.l10n.tr('label_no_search_results'),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else
+            ...filteredFavorites.map((location) => Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _buildFavoriteCard(location),
+                )),
         ],
       ),
     );
@@ -125,11 +151,26 @@ class FavoritesPageState extends State<FavoritesPage> {
   Widget _buildSearchBar() {
     final colorScheme = Theme.of(context).colorScheme;
     return SearchBar(
+      controller: _searchController,
       hintText: context.l10n.tr('label_search_favorites'),
       leading: Icon(
         Icons.search,
         color: colorScheme.onSurfaceVariant,
       ),
+      trailing: _searchQuery.isEmpty
+          ? null
+          : [
+              IconButton(
+                tooltip: context.l10n.tr('label_clear'),
+                onPressed: () {
+                  _searchController.clear();
+                },
+                icon: Icon(
+                  Icons.close,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
 
       elevation: MaterialStateProperty.all(0),
       backgroundColor: MaterialStateProperty.all(
@@ -143,13 +184,33 @@ class FavoritesPageState extends State<FavoritesPage> {
       padding: MaterialStateProperty.all(
         const EdgeInsets.symmetric(horizontal: 16),
       ),
-      onTap: () {
-        // TODO: 打开搜索页面或展开搜索功能
-      },
-      onChanged: (value) {
-        // TODO: 实现搜索逻辑
-      },
     );
+  }
+
+  List<Location> get _filteredFavorites {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _favorites;
+    return _favorites.where((location) => _matchesQuery(location, query)).toList();
+  }
+
+  void _onSearchChanged() {
+    final nextQuery = _searchController.text;
+    if (nextQuery == _searchQuery) return;
+    setState(() {
+      _searchQuery = nextQuery;
+    });
+  }
+
+  bool _matchesQuery(Location location, String query) {
+    final searchableFields = <String>[
+      location.name,
+      location.address,
+      if (location.openingHours != null) location.openingHours!,
+      if (location.description != null) location.description!,
+      ...location.facilities,
+      ...location.tags,
+    ];
+    return searchableFields.any((field) => field.toLowerCase().contains(query));
   }
 
   Widget _buildFavoriteCard(Location location) {
