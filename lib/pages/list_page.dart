@@ -11,8 +11,7 @@ import '../widgets/app_toast.dart';
 import '../utils/map_launcher.dart';
 import '../l10n/app_localizations.dart';
 import 'review_page.dart';
-import '../services/metro_service.dart';
-import '../models/metro_models.dart';
+import 'subway_toilet_page.dart';
 
 class ListPage extends StatefulWidget {
   const ListPage({super.key});
@@ -24,22 +23,17 @@ class ListPage extends StatefulWidget {
 class _ListPageState extends State<ListPage> {
   static const double defaultLatitude = 31.230416;
   static const double defaultLongitude = 121.473701;
+  static const String _subwayPresetLabel = '地铁厕所';
   static const int _pageSize = 20;
   static const Duration _fetchThrottle = Duration(milliseconds: 800);
   static const int _maxPage = 5;
   static const List<_SearchPreset> _searchPresets = [
     _SearchPreset('附近厕所', '公共厕所|洗手间'),
-    _SearchPreset('地铁厕所', '地铁厕所|地铁站'),
     _SearchPreset('母婴室', '母婴室|育婴室|母婴护理室'),
+    _SearchPreset('地铁厕所', '地铁厕所|地铁站'),
   ];
-  static const _SearchPreset _defaultPreset =
-      _SearchPreset('附近厕所', '公共厕所|洗手间');
+  static const _SearchPreset _defaultPreset = _SearchPreset('附近厕所', '公共厕所|洗手间');
 
-  String? _subwayCityCode;
-  String? _subwayCityName;
-  List<String> _subwayLines = [];
-
-  final MetroService _metroService = MetroService();
   final FeaturedToiletService _featuredService = FeaturedToiletService();
 
   final AmapSearchService _searchService = AmapSearchService();
@@ -48,8 +42,7 @@ class _ListPageState extends State<ListPage> {
   final ScrollController _rankingScrollController = ScrollController();
   final TextEditingController _featuredProvinceController =
       TextEditingController();
-  final TextEditingController _featuredCityController =
-      TextEditingController();
+  final TextEditingController _featuredCityController = TextEditingController();
   final TextEditingController _featuredKeywordController =
       TextEditingController();
 
@@ -62,6 +55,8 @@ class _ListPageState extends State<ListPage> {
   String? _endMessage;
 
   _SearchPreset _activePreset = _defaultPreset;
+  _SearchPreset _activeNearbyPreset = _defaultPreset;
+  int _subwayRefreshTrigger = 0;
   String _activeKeywords = _defaultPreset.keywords;
   int _page = 1;
   DateTime? _lastFetchAt;
@@ -149,7 +144,8 @@ class _ListPageState extends State<ListPage> {
       if (!mounted) return;
       setState(() {
         _featuredLoading = false;
-        _featuredError = showErrors ? context.l10n.tr('label_load_failed') : null;
+        _featuredError =
+            showErrors ? context.l10n.tr('label_load_failed') : null;
       });
     }
   }
@@ -319,55 +315,30 @@ class _ListPageState extends State<ListPage> {
   }
 
   Future<void> _runPresetSearch(_SearchPreset preset) async {
-    if (_activePreset.label == preset.label) return;
     setState(() {
       _activePreset = preset;
+      _activeNearbyPreset = preset;
       _activeKeywords = preset.keywords;
     });
     await _refreshLocations(showErrors: false);
   }
 
   Future<void> _handlePresetSelection(_SearchPreset preset) async {
-    if (preset.label != '地铁厕所') {
-      await _runPresetSearch(preset);
+    if (_activePreset.label == preset.label) return;
+    if (preset.label == _subwayPresetLabel) {
+      setState(() {
+        _activePreset = preset;
+        _subwayRefreshTrigger++;
+      });
       return;
     }
-
-    final result = await _openSubwayFilterSheet();
-    if (!mounted || result == null) return;
-
-    final keywords = _buildSubwayKeywords(result.cityName, result.lines);
-    setState(() {
-      _subwayCityCode = result.cityCode;
-      _subwayCityName = result.cityName;
-      _subwayLines = List<String>.from(result.lines);
-    });
-    await _runPresetSearch(_SearchPreset('地铁厕所', keywords));
-  }
-
-  String _buildSubwayKeywords(String? cityName, List<String> lines) {
-    final safeCity = (cityName == null || cityName.trim().isEmpty)
-        ? '地铁'
-        : cityName;
-    final lineText = lines.isEmpty ? '' : ' ${lines.join(' ')}';
-    final base = '$safeCity${lineText} 地铁厕所'.trim();
-    return '$base|地铁站';
-  }
-
-  Future<_SubwayFilterResult?> _openSubwayFilterSheet() async {
-    return showModalBottomSheet<_SubwayFilterResult>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return _SubwayFilterSheet(
-          metroService: _metroService,
-          initialCityCode: _subwayCityCode,
-          initialCityName: _subwayCityName ?? _currentLocationLabel,
-          initialLineNames: _subwayLines,
-        );
-      },
-    );
+    if (_activeNearbyPreset.label == preset.label) {
+      setState(() {
+        _activePreset = preset;
+      });
+      return;
+    }
+    await _runPresetSearch(preset);
   }
 
   Future<bool> _ensureLocationPermission({required bool showErrors}) async {
@@ -408,7 +379,8 @@ class _ListPageState extends State<ListPage> {
     return ok;
   }
 
-  Future<_LocationCoordinate?> _fetchAmapLocation({required bool showErrors}) async {
+  Future<_LocationCoordinate?> _fetchAmapLocation(
+      {required bool showErrors}) async {
     if (_isLocating) return null;
     setState(() {
       _isLocating = true;
@@ -497,9 +469,8 @@ class _ListPageState extends State<ListPage> {
     final poi = (poiName?.isNotEmpty ?? false)
         ? poiName
         : (aoiName?.isNotEmpty ?? false ? aoiName : null);
-    final streetText = (street?.isNotEmpty ?? false)
-        ? '$street${streetNum ?? ''}'
-        : null;
+    final streetText =
+        (street?.isNotEmpty ?? false) ? '$street${streetNum ?? ''}' : null;
     final areaText = [province, city, district]
         .where((item) => item != null && item!.isNotEmpty)
         .map((item) => item!)
@@ -568,17 +539,37 @@ class _ListPageState extends State<ListPage> {
   }
 
   Widget _buildNearbyTab() {
-    final colorScheme = Theme.of(context).colorScheme;
+    final isSubwayPreset = _activePreset.label == _subwayPresetLabel;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: _buildPresetRow(),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: isSubwayPreset ? 1 : 0,
+            children: [
+              _buildNearbyLocalPane(),
+              SubwayToiletPage(refreshTrigger: _subwayRefreshTrigger),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNearbyLocalPane() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  _buildPresetRow(),
                   if (_isLocating) ...[
                     const SizedBox(width: 8),
                     SizedBox(
@@ -592,8 +583,9 @@ class _ListPageState extends State<ListPage> {
                   ],
                   const Spacer(),
                   IconButton(
-                    onPressed:
-                        _isLocating ? null : () => _refreshLocations(showErrors: true),
+                    onPressed: _isLocating
+                        ? null
+                        : () => _refreshLocations(showErrors: true),
                     icon: const Icon(Icons.my_location),
                     tooltip: context.l10n.tr('label_refresh_location'),
                   ),
@@ -668,7 +660,8 @@ class _ListPageState extends State<ListPage> {
                 ),
               ],
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceVariant,
                   borderRadius: BorderRadius.circular(12),
@@ -676,7 +669,8 @@ class _ListPageState extends State<ListPage> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.sort, size: 18, color: colorScheme.onSurfaceVariant),
+                    Icon(Icons.sort,
+                        size: 18, color: colorScheme.onSurfaceVariant),
                     const SizedBox(width: 6),
                     Text(
                       _featuredSortLabel(context, _featuredSort),
@@ -784,8 +778,7 @@ class _ListPageState extends State<ListPage> {
   Widget _buildFeaturedCard(FeaturedToilet toilet) {
     final colorScheme = Theme.of(context).colorScheme;
     final hasPhoto = toilet.photoUrl != null && toilet.photoUrl!.isNotEmpty;
-    final canNavigate =
-        toilet.latitude != null && toilet.longitude != null;
+    final canNavigate = toilet.latitude != null && toilet.longitude != null;
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -796,7 +789,8 @@ class _ListPageState extends State<ListPage> {
         children: [
           Expanded(
             child: InkWell(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+              borderRadius:
+                  const BorderRadius.horizontal(left: Radius.circular(16)),
               onTap: () {
                 Navigator.push(
                   context,
@@ -811,7 +805,8 @@ class _ListPageState extends State<ListPage> {
               child: Row(
                 children: [
                   ClipRRect(
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                    borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(16)),
                     child: SizedBox(
                       width: 120,
                       height: 140,
@@ -819,7 +814,8 @@ class _ListPageState extends State<ListPage> {
                           ? Image.network(
                               toilet.photoUrl!,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, _, __) => _buildFallbackThumbnail(colorScheme),
+                              errorBuilder: (context, _, __) =>
+                                  _buildFallbackThumbnail(colorScheme),
                             )
                           : _buildFallbackThumbnail(colorScheme),
                     ),
@@ -843,7 +839,8 @@ class _ListPageState extends State<ListPage> {
                           if (toilet.rating != null)
                             Row(
                               children: [
-                                Icon(Icons.star, size: 14, color: colorScheme.primary),
+                                Icon(Icons.star,
+                                    size: 14, color: colorScheme.primary),
                                 const SizedBox(width: 4),
                                 Text(
                                   toilet.rating!.toStringAsFixed(1),
@@ -864,11 +861,14 @@ class _ListPageState extends State<ListPage> {
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          if (toilet.openHours != null && toilet.openHours!.isNotEmpty) ...[
+                          if (toilet.openHours != null &&
+                              toilet.openHours!.isNotEmpty) ...[
                             const SizedBox(height: 6),
                             Row(
                               children: [
-                                Icon(Icons.schedule, size: 14, color: colorScheme.onSurfaceVariant),
+                                Icon(Icons.schedule,
+                                    size: 14,
+                                    color: colorScheme.onSurfaceVariant),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
@@ -890,7 +890,8 @@ class _ListPageState extends State<ListPage> {
                               spacing: 4,
                               children: toilet.tags.take(3).map((tag) {
                                 return Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceVariant,
                                     borderRadius: BorderRadius.circular(10),
@@ -929,14 +930,17 @@ class _ListPageState extends State<ListPage> {
                 children: [
                   Icon(
                     Icons.navigation,
-                    color: canNavigate ? colorScheme.primary : colorScheme.outline,
+                    color:
+                        canNavigate ? colorScheme.primary : colorScheme.outline,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     context.l10n.tr('label_navigation'),
                     style: TextStyle(
                       fontSize: 12,
-                      color: canNavigate ? colorScheme.primary : colorScheme.outline,
+                      color: canNavigate
+                          ? colorScheme.primary
+                          : colorScheme.outline,
                     ),
                   ),
                 ],
@@ -1348,7 +1352,8 @@ class _ListPageState extends State<ListPage> {
             width: 120,
             height: 140,
             decoration: BoxDecoration(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+              borderRadius:
+                  const BorderRadius.horizontal(left: Radius.circular(16)),
               color: Theme.of(context).colorScheme.surfaceVariant,
             ),
           ),
@@ -1467,9 +1472,11 @@ class _ListPageState extends State<ListPage> {
                     child: FilledButton(
                       onPressed: () {
                         setState(() {
-                          _featuredProvince = _featuredProvinceController.text.trim();
+                          _featuredProvince =
+                              _featuredProvinceController.text.trim();
                           _featuredCity = _featuredCityController.text.trim();
-                          _featuredKeyword = _featuredKeywordController.text.trim();
+                          _featuredKeyword =
+                              _featuredKeywordController.text.trim();
                         });
                         Navigator.pop(context);
                         _loadFeaturedToilets(showErrors: true);
@@ -1484,13 +1491,15 @@ class _ListPageState extends State<ListPage> {
         );
         return useGlass
             ? GlassSurface(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
                 child: content,
               )
             : Container(
                 decoration: BoxDecoration(
                   color: colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
                 ),
                 child: content,
               );
@@ -1583,283 +1592,6 @@ class _SearchPreset {
 
   final String label;
   final String keywords;
-}
-
-class _SubwayFilterResult {
-  const _SubwayFilterResult(this.cityCode, this.cityName, this.lines);
-
-  final String cityCode;
-  final String cityName;
-  final List<String> lines;
-}
-
-class _SubwayFilterSheet extends StatefulWidget {
-  const _SubwayFilterSheet({
-    required this.metroService,
-    required this.initialLineNames,
-    this.initialCityCode,
-    this.initialCityName,
-  });
-
-  final MetroService metroService;
-  final String? initialCityCode;
-  final String? initialCityName;
-  final List<String> initialLineNames;
-
-  @override
-  State<_SubwayFilterSheet> createState() => _SubwayFilterSheetState();
-}
-
-class _SubwayFilterSheetState extends State<_SubwayFilterSheet> {
-  List<MetroCity> _cities = [];
-  List<MetroLine> _lines = [];
-  bool _loadingCities = true;
-  bool _loadingLines = false;
-  String? _error;
-  MetroCity? _selectedCity;
-  final Set<String> _selectedLineNames = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedLineNames.addAll(widget.initialLineNames);
-    _loadCities();
-  }
-
-  Future<void> _loadCities() async {
-    setState(() {
-      _loadingCities = true;
-      _error = null;
-    });
-    try {
-      final cities = await widget.metroService.fetchCities();
-      if (!mounted) return;
-      MetroCity? city;
-      if (widget.initialCityCode != null) {
-        for (final item in cities) {
-          if (item.code == widget.initialCityCode) {
-            city = item;
-            break;
-          }
-        }
-      }
-      if (city == null && widget.initialCityName != null) {
-        for (final item in cities) {
-          if (item.name == widget.initialCityName) {
-            city = item;
-            break;
-          }
-        }
-      }
-      city ??= cities.isNotEmpty ? cities.first : null;
-
-      setState(() {
-        _cities = cities;
-        _selectedCity = city;
-        _loadingCities = false;
-      });
-
-      if (city != null) {
-        await _loadLines(city.code);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingCities = false;
-        _error = '加载城市失败';
-      });
-    }
-  }
-
-  Future<void> _loadLines(String cityCode) async {
-    setState(() {
-      _loadingLines = true;
-      _error = null;
-    });
-    try {
-      final lines = await widget.metroService.fetchLines(cityCode);
-      if (!mounted) return;
-      setState(() {
-        _lines = lines;
-        _loadingLines = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingLines = false;
-        _error = '加载线路失败';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final useGlass = AppThemeScope.of(context).useGlassEffect;
-    final sheetBody = Container(
-      decoration: BoxDecoration(
-        color: useGlass
-            ? colorScheme.surface.withOpacity(0.55)
-            : colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(color: colorScheme.outlineVariant),
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '地铁厕所筛选',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '城市',
-            style: TextStyle(
-              fontSize: 13,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_loadingCities)
-            LinearProgressIndicator(color: colorScheme.primary)
-          else if (_cities.isNotEmpty)
-            DropdownButtonFormField<MetroCity>(
-              value: _selectedCity,
-              items: _cities
-                  .map(
-                    (city) => DropdownMenuItem(
-                      value: city,
-                      child: Text(city.name),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  _selectedCity = value;
-                  _selectedLineNames.clear();
-                });
-                _loadLines(value.code);
-              },
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHigh,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colorScheme.outlineVariant),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colorScheme.outlineVariant),
-                ),
-              ),
-            )
-          else
-            Text(
-              '暂无城市数据',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
-          const SizedBox(height: 16),
-          Text(
-            '线路',
-            style: TextStyle(
-              fontSize: 13,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_loadingLines)
-            LinearProgressIndicator(color: colorScheme.primary)
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _lines.map((line) {
-                final selected = _selectedLineNames.contains(line.name);
-                return FilterChip(
-                  selected: selected,
-                  label: Text(line.name),
-                  onSelected: (value) {
-                    setState(() {
-                      if (value) {
-                        _selectedLineNames.add(line.name);
-                      } else {
-                        _selectedLineNames.remove(line.name);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              style: TextStyle(color: colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(context.l10n.tr('label_cancel')),
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: _selectedCity == null
-                    ? null
-                    : () {
-                        Navigator.pop(
-                          context,
-                          _SubwayFilterResult(
-                            _selectedCity!.code,
-                            _selectedCity!.name,
-                            _selectedLineNames.toList(),
-                          ),
-                        );
-                      },
-                child: Text(context.l10n.tr('label_confirm')),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    if (!useGlass) {
-      return sheetBody;
-    }
-
-    return GlassSurface(
-      blur: 24,
-      opacity: 0.75,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      border: Border.all(
-        color: colorScheme.outlineVariant.withOpacity(0.6),
-      ),
-      child: sheetBody,
-    );
-  }
 }
 
 class _LocationCoordinate {

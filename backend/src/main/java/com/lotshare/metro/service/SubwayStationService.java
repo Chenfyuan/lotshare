@@ -12,6 +12,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SubwayStationService {
@@ -32,6 +33,7 @@ public class SubwayStationService {
     /**
      * 分页查询站点列表，可按城市/线路过滤。
      */
+    @Transactional(readOnly = true)
     public Page<SubwayStationResponse> listStations(
             String cityCode,
             String lineCode,
@@ -48,6 +50,7 @@ public class SubwayStationService {
     /**
      * 查询站点详情。
      */
+    @Transactional(readOnly = true)
     public Optional<SubwayStationResponse> getStation(
             String cityCode,
             String lineCode,

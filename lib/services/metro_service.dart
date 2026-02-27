@@ -24,6 +24,8 @@ class MetroService {
   DateTime? _citiesCachedAt;
   final Map<String, List<MetroLine>> _linesCache = {};
   final Map<String, DateTime> _linesCachedAt = {};
+  final Map<String, List<MetroStation>> _stationsCache = {};
+  final Map<String, DateTime> _stationsCachedAt = {};
 
   static const Duration _cacheDuration = Duration(minutes: 5);
 
@@ -45,7 +47,8 @@ class MetroService {
     return cities;
   }
 
-  Future<List<MetroLine>> fetchLines(String cityCode, {bool forceRefresh = false}) async {
+  Future<List<MetroLine>> fetchLines(String cityCode,
+      {bool forceRefresh = false}) async {
     if (!forceRefresh && _linesCache.containsKey(cityCode)) {
       final cachedAt = _linesCachedAt[cityCode];
       if (cachedAt != null &&
@@ -56,7 +59,7 @@ class MetroService {
     final response = await _dio.get('/api/v1/lines', queryParameters: {
       'cityCode': cityCode,
       'size': 200,
-      'sort': 'name,asc',
+      'sort': 'id,asc',
     });
     final data = response.data;
     final content = _extractContent(data);
@@ -64,6 +67,34 @@ class MetroService {
     _linesCache[cityCode] = lines;
     _linesCachedAt[cityCode] = DateTime.now();
     return lines;
+  }
+
+  Future<List<MetroStation>> fetchStations(
+    String cityCode,
+    String lineCode, {
+    bool forceRefresh = false,
+  }) async {
+    final cacheKey = '$cityCode::$lineCode';
+    if (!forceRefresh && _stationsCache.containsKey(cacheKey)) {
+      final cachedAt = _stationsCachedAt[cacheKey];
+      if (cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _cacheDuration) {
+        return _stationsCache[cacheKey]!;
+      }
+    }
+    final response = await _dio.get('/api/v1/stations', queryParameters: {
+      'cityCode': cityCode,
+      'lineCode': lineCode,
+      'size': 500,
+      'sort': 'sequenceIndex,asc',
+    });
+    final data = response.data;
+    final content = _extractContent(data);
+    final stations = content.map((e) => MetroStation.fromJson(e)).toList()
+      ..sort((a, b) => a.sequenceIndex.compareTo(b.sequenceIndex));
+    _stationsCache[cacheKey] = stations;
+    _stationsCachedAt[cacheKey] = DateTime.now();
+    return stations;
   }
 
   List<Map<String, dynamic>> _extractContent(dynamic data) {
