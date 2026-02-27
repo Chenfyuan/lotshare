@@ -5,6 +5,7 @@ import com.lotshare.metro.dto.ReviewCreateRequest;
 import com.lotshare.metro.dto.ReviewLikeRequest;
 import com.lotshare.metro.dto.ReviewReportRequest;
 import com.lotshare.metro.dto.ReviewResponse;
+import com.lotshare.metro.dto.ReviewUpdateRequest;
 import com.lotshare.metro.repository.ReviewRepository;
 
 import java.util.List;
@@ -88,11 +89,29 @@ public class ReviewService {
     }
 
     /**
+     * 修改评论（仅允许作者本人）。
+     */
+    public Optional<ReviewResponse> update(Long reviewId, ReviewUpdateRequest request) {
+        return reviewRepository.findWithPhotosByIdAndUserId(reviewId, request.userId())
+                .map(review -> {
+                    review.setRating(request.rating());
+                    review.setComment(request.comment());
+                    review.setPhotos(request.photos() == null ? List.of() : request.photos());
+                    return toResponse(reviewRepository.save(review));
+                });
+    }
+
+    /**
      * 删除评论。
      */
-    public boolean delete(Long reviewId) {
-        if (!reviewRepository.existsById(reviewId)) return false;
-        reviewRepository.deleteById(reviewId);
+    public boolean delete(Long reviewId, String userId) {
+        Optional<Review> reviewOptional = reviewRepository.findWithPhotosById(reviewId);
+        if (reviewOptional.isEmpty()) return false;
+        Review review = reviewOptional.get();
+        if (userId != null && !userId.isBlank() && !userId.equals(review.getUserId())) {
+            return false;
+        }
+        reviewRepository.delete(review);
         return true;
     }
 

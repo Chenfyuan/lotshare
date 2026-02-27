@@ -32,4 +32,10 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
      */
     @EntityGraph(attributePaths = "photos")
     Optional<Review> findWithPhotosById(Long id);
+
+    /**
+     * 按评论 ID + 用户 ID 查询评论并加载图片列表（用于作者操作校验）。
+     */
+    @EntityGraph(attributePaths = "photos")
+    Optional<Review> findWithPhotosByIdAndUserId(Long id, String userId);
 }

@@ -4,6 +4,7 @@ import com.lotshare.metro.dto.ReviewCreateRequest;
 import com.lotshare.metro.dto.ReviewLikeRequest;
 import com.lotshare.metro.dto.ReviewReportRequest;
 import com.lotshare.metro.dto.ReviewResponse;
+import com.lotshare.metro.dto.ReviewUpdateRequest;
 import com.lotshare.metro.service.ReviewService;
 import jakarta.validation.Valid;
 
@@ -77,11 +78,27 @@ public class ReviewController {
     }
 
     /**
+     * 修改指定评论（仅作者可修改）。
+     */
+    @PatchMapping("/reviews/{reviewId}")
+    public ResponseEntity<ReviewResponse> update(
+            @PathVariable Long reviewId,
+            @Valid @RequestBody ReviewUpdateRequest request
+    ) {
+        return reviewService.update(reviewId, request)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
      * 删除指定评论。
      */
     @DeleteMapping("/reviews/{reviewId}")
-    public ResponseEntity<Void> delete(@PathVariable Long reviewId) {
-        return reviewService.delete(reviewId)
+    public ResponseEntity<Void> delete(
+            @PathVariable Long reviewId,
+            @RequestParam(value = "userId", required = false) String userId
+    ) {
+        return reviewService.delete(reviewId, userId)
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.notFound().build();
     }
