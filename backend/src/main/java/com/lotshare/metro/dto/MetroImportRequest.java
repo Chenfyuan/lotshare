@@ -26,6 +26,15 @@ public record MetroImportRequest(
       @NotNull Double latitude,
       @NotNull Double longitude,
       Boolean hasRestroom,
-      String restroomLocation
+      String restroomLocation,
+      List<@Valid RestroomPayload> restrooms
+  ) {}
+
+  public record RestroomPayload(
+      String zoneTag,
+      @NotBlank String locationDesc,
+      String note,
+      List<String> featureTags,
+      Boolean isAvailable
   ) {}
 }

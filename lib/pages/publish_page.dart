@@ -89,7 +89,7 @@ Future<PublishToiletType?> showPublishTypePicker(BuildContext context) {
               _PublishTypeOptionTile(
                 icon: Icons.subway_rounded,
                 title: '地铁站卫生间',
-                subtitle: '进入地铁站卫生间发布页（当前为预留页）',
+                subtitle: '发布地铁站内的厕所位置与辅助信息',
                 onTap: () => Navigator.pop(
                   context,
                   PublishToiletType.subwayToilet,
@@ -1199,6 +1199,7 @@ class _SubwayPublishPlaceholderPageState
   bool _loadingMetroCities = true;
   bool _loadingMetroLines = false;
   bool _loadingMetroStations = false;
+  bool _isSubmitting = false;
   String? _metroLoadError;
   String? _selectedCityCode;
   String? _selectedLineCode;
@@ -1400,12 +1401,48 @@ class _SubwayPublishPlaceholderPageState
     }
   }
 
-  void _submitDraft() {
+  Future<void> _submitDraft() async {
+    final cityCode = _selectedCityCode;
+    final lineCode = _selectedLineCode;
+    final stationCode = _selectedStationCode;
+    if (cityCode == null || lineCode == null || stationCode == null) {
+      _showToast('请先选择城市、线路和站点');
+      return;
+    }
     if (_positionController.text.trim().isEmpty) {
       _showToast('请先填写洗手间位置说明');
       return;
     }
-    _showToast('地铁站卫生间发布表单已准备好，提交接口后续接入');
+    if (_isSubmitting) return;
+    setState(() {
+      _isSubmitting = true;
+    });
+    try {
+      final created = await _metroService.createStationRestroom(
+        cityCode: cityCode,
+        lineCode: lineCode,
+        stationCode: stationCode,
+        zoneTag: _selectedZone,
+        locationDesc: _positionController.text.trim(),
+        note: _notesController.text.trim().isEmpty
+            ? null
+            : _notesController.text.trim(),
+        featureTags: _selectedTags.toList(),
+      );
+      if (!mounted) return;
+      _updateSelectedStationSummary(created.locationDesc);
+      _showToast('已提交到地铁站厕所明细');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      _showToast('提交失败: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   String _restroomLocationHint() {
@@ -1414,6 +1451,33 @@ class _SubwayPublishPlaceholderPageState
       return stationHint;
     }
     return '例如：A口安检后右转约20米，客服中心旁；或 2号站台车尾电梯后侧。';
+  }
+
+  void _updateSelectedStationSummary(String summaryLocation) {
+    final stationCode = _selectedStationCode;
+    if (stationCode == null) return;
+    final nextStations = _metroStations.map((station) {
+      if (station.code != stationCode) {
+        return station;
+      }
+      return MetroStation(
+        id: station.id,
+        code: station.code,
+        name: station.name,
+        sequenceIndex: station.sequenceIndex,
+        hasRestroom: true,
+        restroomLocation: summaryLocation,
+        latitude: station.latitude,
+        longitude: station.longitude,
+        lineCode: station.lineCode,
+        lineName: station.lineName,
+        cityCode: station.cityCode,
+        cityName: station.cityName,
+      );
+    }).toList();
+    setState(() {
+      _metroStations = nextStations;
+    });
   }
 
   @override
@@ -1994,7 +2058,7 @@ class _SubwayPublishPlaceholderPageState
       width: double.infinity,
       height: 56,
       child: ElevatedButton(
-        onPressed: _submitDraft,
+        onPressed: _isSubmitting ? null : _submitDraft,
         style: ElevatedButton.styleFrom(
           backgroundColor: colorScheme.primary,
           foregroundColor: colorScheme.onPrimary,
@@ -2003,13 +2067,22 @@ class _SubwayPublishPlaceholderPageState
             borderRadius: BorderRadius.circular(28),
           ),
         ),
-        child: const Text(
-          '提交地铁站卫生间',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        child: _isSubmitting
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: colorScheme.onPrimary,
+                ),
+              )
+            : const Text(
+                '提交地铁站卫生间',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
       ),
     );
   }

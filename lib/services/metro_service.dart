@@ -97,6 +97,38 @@ class MetroService {
     return stations;
   }
 
+  Future<MetroStationRestroom> createStationRestroom({
+    required String cityCode,
+    required String lineCode,
+    required String stationCode,
+    String? zoneTag,
+    required String locationDesc,
+    String? note,
+    List<String>? featureTags,
+    bool isAvailable = true,
+  }) async {
+    final response = await _dio.post(
+      '/api/v1/stations/${Uri.encodeComponent(cityCode)}/${Uri.encodeComponent(lineCode)}/${Uri.encodeComponent(stationCode)}/restrooms',
+      data: {
+        'zoneTag': zoneTag,
+        'locationDesc': locationDesc,
+        'note': note,
+        'featureTags': featureTags ?? const <String>[],
+        'isAvailable': isAvailable,
+      },
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      return MetroStationRestroom.fromJson(data);
+    }
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      type: DioExceptionType.badResponse,
+      message: '地铁站厕所接口返回格式不正确',
+    );
+  }
+
   List<Map<String, dynamic>> _extractContent(dynamic data) {
     if (data is Map<String, dynamic> && data['content'] is List) {
       return List<Map<String, dynamic>>.from(data['content'] as List);

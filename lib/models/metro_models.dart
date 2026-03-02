@@ -98,3 +98,62 @@ class MetroStation {
     );
   }
 }
+
+class MetroStationRestroom {
+  MetroStationRestroom({
+    this.id,
+    this.stationId,
+    this.stationCode,
+    this.stationName,
+    this.lineCode,
+    this.lineName,
+    this.cityCode,
+    this.cityName,
+    this.zoneTag,
+    required this.locationDesc,
+    this.note,
+    required this.featureTags,
+    required this.isAvailable,
+  });
+
+  final int? id;
+  final int? stationId;
+  final String? stationCode;
+  final String? stationName;
+  final String? lineCode;
+  final String? lineName;
+  final String? cityCode;
+  final String? cityName;
+  final String? zoneTag;
+  final String locationDesc;
+  final String? note;
+  final List<String> featureTags;
+  final bool isAvailable;
+
+  factory MetroStationRestroom.fromJson(Map<String, dynamic> json) {
+    final dynamic rawId = json['id'];
+    final dynamic rawStationId = json['stationId'];
+    final dynamic rawTags = json['featureTags'];
+    return MetroStationRestroom(
+      id: rawId is num ? rawId.toInt() : null,
+      stationId: rawStationId is num ? rawStationId.toInt() : null,
+      stationCode: json['stationCode'] as String?,
+      stationName: json['stationName'] as String?,
+      lineCode: json['lineCode'] as String?,
+      lineName: json['lineName'] as String?,
+      cityCode: json['cityCode'] as String?,
+      cityName: json['cityName'] as String?,
+      zoneTag: json['zoneTag'] as String?,
+      locationDesc: json['locationDesc'] as String? ?? '',
+      note: json['note'] as String?,
+      featureTags: rawTags is List
+          ? rawTags
+              .whereType<String>()
+              .map((tag) => tag.trim())
+              .where((tag) => tag.isNotEmpty)
+              .toList()
+          : const <String>[],
+      isAvailable: json['isAvailable'] != false,
+    );
+  }
+}
