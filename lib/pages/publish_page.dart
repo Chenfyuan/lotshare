@@ -9,9 +9,108 @@ import 'package:fl_amap/fl_amap.dart' as fl;
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
 import '../main.dart';
+import '../models/metro_models.dart';
+import '../services/metro_service.dart';
 import '../widgets/m3_rating_bar.dart';
 import '../widgets/app_toast.dart';
 import '../l10n/app_localizations.dart';
+
+enum PublishToiletType {
+  publicToilet,
+  subwayToilet,
+}
+
+Future<PublishToiletType?> showPublishTypePicker(BuildContext context) {
+  final colorScheme = Theme.of(context).colorScheme;
+  final useGlass = AppThemeScope.of(context).useGlassEffect;
+  return showModalBottomSheet<PublishToiletType>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    useSafeArea: true,
+    builder: (context) {
+      final panel = Container(
+        decoration: BoxDecoration(
+          color: useGlass
+              ? colorScheme.surface.withValues(alpha: 0.55)
+              : colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: useGlass
+              ? Border(
+                  top: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                )
+              : null,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: useGlass
+                        ? colorScheme.outlineVariant.withValues(alpha: 0.8)
+                        : colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '选择发布类型',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '请选择你要发布的洗手间类型。',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 18),
+              _PublishTypeOptionTile(
+                icon: Icons.wc_rounded,
+                title: '公共卫生间',
+                subtitle: '发布普通公共卫生间的位置、设施和评价',
+                onTap: () => Navigator.pop(
+                  context,
+                  PublishToiletType.publicToilet,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _PublishTypeOptionTile(
+                icon: Icons.subway_rounded,
+                title: '地铁站卫生间',
+                subtitle: '进入地铁站卫生间发布页（当前为预留页）',
+                onTap: () => Navigator.pop(
+                  context,
+                  PublishToiletType.subwayToilet,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      return ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: useGlass
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                child: panel,
+              )
+            : panel,
+      );
+    },
+  );
+}
 
 class PublishPage extends StatefulWidget {
   const PublishPage({super.key});
@@ -172,10 +271,10 @@ class _PublishPageState extends State<PublishPage> {
                     _buildSectionDivider(context),
                     _buildDescriptionSection(),
                     const SizedBox(height: 40),
-                      KeyedSubtree(
-                        key: _submitKey,
-                        child: _buildSubmitButton(),
-                      ),
+                    KeyedSubtree(
+                      key: _submitKey,
+                      child: _buildSubmitButton(),
+                    ),
                     const SizedBox(height: 40),
                   ],
                 ),
@@ -241,8 +340,7 @@ class _PublishPageState extends State<PublishPage> {
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
-              if (_selectedImages.length < _maxImages)
-                _buildAddPhotoCard(),
+              if (_selectedImages.length < _maxImages) _buildAddPhotoCard(),
               ..._selectedImages.asMap().entries.map((entry) {
                 return Padding(
                   padding: const EdgeInsets.only(left: 12),
@@ -312,7 +410,7 @@ class _PublishPageState extends State<PublishPage> {
         maxHeight: 1080,
         imageQuality: 85,
       );
-      
+
       if (image != null && _selectedImages.length < _maxImages) {
         setState(() {
           _selectedImages.add(image);
@@ -391,14 +489,14 @@ class _PublishPageState extends State<PublishPage> {
                 borderRadius: BorderRadius.circular(12),
                 color: colorScheme.surfaceVariant,
               ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(image.path),
-              fit: BoxFit.cover,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(image.path),
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
-          ),
-        ),
             Positioned(
               top: 4,
               right: 4,
@@ -459,11 +557,10 @@ class _PublishPageState extends State<PublishPage> {
                             onMapCreated: (controller) {
                               _mapController = controller;
                             },
-                            mapType:
-                                isDark ? MapType.night : MapType.normal,
+                            mapType: isDark ? MapType.night : MapType.normal,
                             initialCameraPosition: const CameraPosition(
-                              target: LatLng(
-                                  _defaultLatitude, _defaultLongitude),
+                              target:
+                                  LatLng(_defaultLatitude, _defaultLongitude),
                               zoom: _defaultZoom,
                             ),
                             gestureRecognizers: {
@@ -721,12 +818,11 @@ class _PublishPageState extends State<PublishPage> {
     final poi = (poiName?.isNotEmpty ?? false)
         ? poiName
         : (aoiName?.isNotEmpty ?? false ? aoiName : null);
-    final streetText = (street?.isNotEmpty ?? false)
-        ? '$street${streetNum ?? ''}'
-        : null;
+    final streetText =
+        (street?.isNotEmpty ?? false) ? '$street${streetNum ?? ''}' : null;
     final areaText = [province, city, district]
-        .where((item) => item != null && item!.isNotEmpty)
-        .map((item) => item!)
+        .whereType<String>()
+        .where((item) => item.isNotEmpty)
         .join('');
     final fallback = [
       if (poi != null) poi,
@@ -740,10 +836,8 @@ class _PublishPageState extends State<PublishPage> {
         '${context.l10n.tr('label_longitude')} ${longitude.toStringAsFixed(5)}';
   }
 
-
   Widget _buildFacilitiesSection() {
-    final allSelected =
-        _selectedFacilities.length == _facilityOptions.length;
+    final allSelected = _selectedFacilities.length == _facilityOptions.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -758,8 +852,7 @@ class _PublishPageState extends State<PublishPage> {
               ),
             ),
             Builder(
-              builder: (context) =>
-                  _buildSelectAllButton(context, allSelected),
+              builder: (context) => _buildSelectAllButton(context, allSelected),
             ),
           ],
         ),
@@ -782,15 +875,13 @@ class _PublishPageState extends State<PublishPage> {
     final label = allSelected
         ? context.l10n.tr('label_clear_all')
         : context.l10n.tr('label_select_all');
-    final backgroundColor = allSelected
-        ? colorScheme.primaryContainer
-        : colorScheme.surface;
+    final backgroundColor =
+        allSelected ? colorScheme.primaryContainer : colorScheme.surface;
     final borderColor = allSelected
         ? colorScheme.primary.withOpacity(0.6)
         : colorScheme.outline;
-    final textColor = allSelected
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.primary;
+    final textColor =
+        allSelected ? colorScheme.onPrimaryContainer : colorScheme.primary;
 
     return AnimatedScale(
       scale: _selectAllPressed ? 0.92 : 1.0,
@@ -880,8 +971,9 @@ class _PublishPageState extends State<PublishPage> {
                       ? colorScheme.secondaryContainer
                       : colorScheme.surface,
                   border: Border.all(
-                    color:
-                        isSelected ? colorScheme.secondary : colorScheme.outline,
+                    color: isSelected
+                        ? colorScheme.secondary
+                        : colorScheme.outline,
                     width: 1.5,
                   ),
                   borderRadius: BorderRadius.circular(20),
@@ -1063,4 +1155,935 @@ class _FacilityOption {
 
   final String label;
   final IconData icon;
+}
+
+class SubwayPublishPlaceholderPage extends StatefulWidget {
+  const SubwayPublishPlaceholderPage({super.key});
+
+  @override
+  State<SubwayPublishPlaceholderPage> createState() =>
+      _SubwayPublishPlaceholderPageState();
+}
+
+class _SubwayPublishPlaceholderPageState
+    extends State<SubwayPublishPlaceholderPage> {
+  static const List<String> _zoneOptions = [
+    '站厅层',
+    '站台层',
+    '换乘通道',
+    '出入口附近',
+  ];
+
+  static const List<String> _tagOptions = [
+    '免费',
+    '无障碍',
+    '母婴台',
+    '纸巾稳定',
+    '高峰排队',
+    '站内可达',
+  ];
+
+  final MetroService _metroService = MetroService();
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _positionController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
+  final Map<String, XFile?> _selectedImages = {
+    'entrance': null,
+    'sign': null,
+    'extra': null,
+  };
+
+  List<MetroCity> _metroCities = [];
+  List<MetroLine> _metroLines = [];
+  List<MetroStation> _metroStations = [];
+  bool _loadingMetroCities = true;
+  bool _loadingMetroLines = false;
+  bool _loadingMetroStations = false;
+  String? _metroLoadError;
+  String? _selectedCityCode;
+  String? _selectedLineCode;
+  String? _selectedStationCode;
+  String _selectedZone = _zoneOptions.first;
+  final Set<String> _selectedTags = {'免费', '站内可达'};
+
+  MetroCity? get _selectedCity {
+    for (final city in _metroCities) {
+      if (city.code == _selectedCityCode) return city;
+    }
+    return null;
+  }
+
+  MetroLine? get _selectedLine {
+    for (final line in _metroLines) {
+      if (line.code == _selectedLineCode) return line;
+    }
+    return null;
+  }
+
+  MetroStation? get _selectedStation {
+    for (final station in _metroStations) {
+      if (station.code == _selectedStationCode) return station;
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMetroCities();
+  }
+
+  @override
+  void dispose() {
+    _positionController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  void _showToast(String message) {
+    showAppToast(
+      context,
+      message,
+      useGlass: AppThemeScope.of(context).useGlassEffect,
+    );
+  }
+
+  Future<void> _loadMetroCities() async {
+    setState(() {
+      _loadingMetroCities = true;
+      _metroLoadError = null;
+    });
+    try {
+      final cities = await _metroService.fetchCities(forceRefresh: true);
+      if (!mounted) return;
+      final firstCity = cities.isNotEmpty ? cities.first : null;
+      setState(() {
+        _metroCities = cities;
+        _selectedCityCode = firstCity?.code;
+        _metroLines = [];
+        _metroStations = [];
+        _selectedLineCode = null;
+        _selectedStationCode = null;
+        _loadingMetroCities = false;
+      });
+      if (firstCity != null) {
+        await _loadMetroLines(firstCity.code);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMetroCities = false;
+        _metroLoadError = '加载城市失败，请检查后端服务';
+      });
+    }
+  }
+
+  Future<void> _loadMetroLines(String cityCode) async {
+    setState(() {
+      _loadingMetroLines = true;
+      _metroLoadError = null;
+      _metroLines = [];
+      _metroStations = [];
+      _selectedLineCode = null;
+      _selectedStationCode = null;
+    });
+    try {
+      final lines = await _metroService.fetchLines(
+        cityCode,
+        forceRefresh: true,
+      );
+      if (!mounted) return;
+      final firstLine = lines.isNotEmpty ? lines.first : null;
+      setState(() {
+        _metroLines = lines;
+        _selectedLineCode = firstLine?.code;
+        _loadingMetroLines = false;
+      });
+      if (firstLine != null) {
+        await _loadMetroStations(cityCode, firstLine.code);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMetroLines = false;
+        _metroLoadError = '加载线路失败，请检查后端服务';
+      });
+    }
+  }
+
+  Future<void> _loadMetroStations(String cityCode, String lineCode) async {
+    setState(() {
+      _loadingMetroStations = true;
+      _metroLoadError = null;
+      _metroStations = [];
+      _selectedStationCode = null;
+    });
+    try {
+      final stations = await _metroService.fetchStations(
+        cityCode,
+        lineCode,
+        forceRefresh: true,
+      );
+      if (!mounted) return;
+      final firstStation = stations.isNotEmpty ? stations.first : null;
+      setState(() {
+        _metroStations = stations;
+        _selectedStationCode = firstStation?.code;
+        _loadingMetroStations = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMetroStations = false;
+        _metroLoadError = '加载站点失败，请检查后端服务';
+      });
+    }
+  }
+
+  Future<void> _onCityChanged(String? cityCode) async {
+    if (cityCode == null || cityCode == _selectedCityCode) return;
+    setState(() {
+      _selectedCityCode = cityCode;
+    });
+    await _loadMetroLines(cityCode);
+  }
+
+  Future<void> _onLineChanged(String? lineCode) async {
+    final cityCode = _selectedCityCode;
+    if (lineCode == null || lineCode == _selectedLineCode || cityCode == null) {
+      return;
+    }
+    setState(() {
+      _selectedLineCode = lineCode;
+    });
+    await _loadMetroStations(cityCode, lineCode);
+  }
+
+  void _onStationChanged(String? stationCode) {
+    if (stationCode == null || stationCode == _selectedStationCode) return;
+    setState(() {
+      _selectedStationCode = stationCode;
+    });
+  }
+
+  Future<void> _retryMetroData() async {
+    if (_selectedCityCode == null && _metroCities.isEmpty) {
+      await _loadMetroCities();
+      return;
+    }
+    final cityCode = _selectedCityCode;
+    if (cityCode == null) return;
+    if (_selectedLineCode == null && _metroLines.isEmpty) {
+      await _loadMetroLines(cityCode);
+      return;
+    }
+    final lineCode = _selectedLineCode;
+    if (lineCode == null) return;
+    await _loadMetroStations(cityCode, lineCode);
+  }
+
+  Future<void> _pickImageForSlot(String slot) async {
+    try {
+      final image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1080,
+        imageQuality: 85,
+      );
+      if (!mounted || image == null) return;
+      setState(() {
+        _selectedImages[slot] = image;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showToast('选择图片失败: $e');
+    }
+  }
+
+  void _submitDraft() {
+    if (_positionController.text.trim().isEmpty) {
+      _showToast('请先填写洗手间位置说明');
+      return;
+    }
+    _showToast('地铁站卫生间发布表单已准备好，提交接口后续接入');
+  }
+
+  String _restroomLocationHint() {
+    final stationHint = _selectedStation?.restroomLocation?.trim();
+    if (stationHint != null && stationHint.isNotEmpty) {
+      return stationHint;
+    }
+    return '例如：A口安检后右转约20米，客服中心旁；或 2号站台车尾电梯后侧。';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+    final body = Container(
+      decoration: BoxDecoration(
+        color: useGlass
+            ? colorScheme.surface.withValues(alpha: 0.55)
+            : colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: useGlass
+            ? Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+                ),
+              )
+            : null,
+      ),
+      child: Column(
+        children: [
+          AppBar(
+            elevation: 0,
+            backgroundColor: useGlass
+                ? colorScheme.surface.withValues(alpha: 0.7)
+                : colorScheme.surface,
+            title: const Text('发布地铁站卫生间'),
+            centerTitle: true,
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeroCard(context),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
+                    title: '地铁信息',
+                    subtitle: '先锁定城市、线路和站点，后续可以联动自动补全。',
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildDropdownField<String>(
+                                context,
+                                label: '城市',
+                                icon: Icons.location_city_rounded,
+                                value: _selectedCityCode,
+                                hintText:
+                                    _loadingMetroCities ? '加载中...' : '请选择城市',
+                                isLoading: _loadingMetroCities,
+                                items: _metroCities
+                                    .map(
+                                      (city) => DropdownMenuItem<String>(
+                                        value: city.code,
+                                        child: Text(city.name),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: _onCityChanged,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildDropdownField<String>(
+                                context,
+                                label: '线路',
+                                icon: Icons.route_rounded,
+                                value: _selectedLineCode,
+                                hintText:
+                                    _loadingMetroLines ? '加载中...' : '请选择线路',
+                                isLoading: _loadingMetroLines,
+                                items: _metroLines
+                                    .map(
+                                      (line) => DropdownMenuItem<String>(
+                                        value: line.code,
+                                        child: Text(line.name),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged:
+                                    _metroLines.isEmpty ? null : _onLineChanged,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _buildDropdownField<String>(
+                          context,
+                          label: '站点',
+                          icon: Icons.subway_rounded,
+                          value: _selectedStationCode,
+                          hintText: _loadingMetroStations ? '加载中...' : '请选择站点',
+                          isLoading: _loadingMetroStations,
+                          items: _metroStations
+                              .map(
+                                (station) => DropdownMenuItem<String>(
+                                  value: station.code,
+                                  child: Text(station.name),
+                                ),
+                              )
+                              .toList(),
+                          onChanged:
+                              _metroStations.isEmpty ? null : _onStationChanged,
+                        ),
+                        if (_metroLoadError != null) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _metroLoadError!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: colorScheme.error,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _retryMetroData,
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: const Text('重试'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
+                    title: '洗手间位置',
+                    subtitle: '建议同时描述楼层和相对位置，方便用户快速找到。',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _zoneOptions.map((zone) {
+                            return ChoiceChip(
+                              label: Text(zone),
+                              selected: _selectedZone == zone,
+                              showCheckmark: false,
+                              onSelected: (_) {
+                                setState(() {
+                                  _selectedZone = zone;
+                                });
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildTextAreaField(
+                          context,
+                          label: '位置说明',
+                          hintText: _restroomLocationHint(),
+                          controller: _positionController,
+                          maxLines: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
+                    title: '洗手间标签',
+                    subtitle: '这类标签适合做结构化筛选，后续可以直接映射到检索条件。',
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _tagOptions.map((tag) {
+                        final selected = _selectedTags.contains(tag);
+                        return FilterChip(
+                          label: Text(tag),
+                          selected: selected,
+                          showCheckmark: false,
+                          onSelected: (_) {
+                            setState(() {
+                              if (selected) {
+                                _selectedTags.remove(tag);
+                              } else {
+                                _selectedTags.add(tag);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
+                    title: '现场照片',
+                    subtitle: '建议至少一张入口定位图，一张门牌或环境图。',
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildPhotoSlot(
+                            context,
+                            slotKey: 'entrance',
+                            icon: Icons.add_a_photo_outlined,
+                            label: '入口图',
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildPhotoSlot(
+                            context,
+                            slotKey: 'sign',
+                            icon: Icons.photo_camera_back_outlined,
+                            label: '门牌图',
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildPhotoSlot(
+                            context,
+                            slotKey: 'extra',
+                            icon: Icons.note_add_outlined,
+                            label: '补充图',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
+                    title: '补充说明',
+                    subtitle: '这里适合写排队情况、开放时间、是否需过闸等信息。',
+                    child: _buildTextAreaField(
+                      context,
+                      label: '备注',
+                      hintText: '例如：工作日早高峰排队较多；22:30后可能关闭；需刷闸进入站内。',
+                      controller: _notesController,
+                      maxLines: 5,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _buildSubmitButton(context),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      backgroundColor: Colors.transparent,
+      body: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: useGlass
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                child: body,
+              )
+            : body,
+      ),
+    );
+  }
+
+  Widget _buildHeroCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.subway_rounded,
+                  color: colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '地铁站卫生间发布',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _selectedCity == null
+                ? '正在连接地铁后端服务，拉取城市、线路和站点数据。'
+                : '当前选择：${_selectedCity?.name ?? '-'} · ${_selectedLine?.name ?? '-'} · ${_selectedStation?.name ?? '-'}',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onPrimaryContainer.withValues(alpha: 0.9),
+                  height: 1.5,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionCard({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDropdownField<T>(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required T? value,
+    required String hintText,
+    required bool isLoading,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?>? onChanged,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colorScheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: colorScheme.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                if (isLoading)
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        hintText,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  )
+                else
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<T>(
+                      isExpanded: true,
+                      value: value,
+                      hint: Text(
+                        hintText,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                      items: items,
+                      onChanged: onChanged,
+                      icon: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                      dropdownColor: colorScheme.surface,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextAreaField(
+    BuildContext context, {
+    required String label,
+    required String hintText,
+    required TextEditingController controller,
+    required int maxLines,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colorScheme.surface.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: TextField(
+        controller: controller,
+        minLines: maxLines,
+        maxLines: maxLines,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hintText,
+          alignLabelWithHint: true,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.all(14),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoSlot(
+    BuildContext context, {
+    required String slotKey,
+    required IconData icon,
+    required String label,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final image = _selectedImages[slotKey];
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _pickImageForSlot(slotKey),
+        child: Container(
+          height: 92,
+          decoration: BoxDecoration(
+            color: colorScheme.surface.withValues(alpha: 0.82),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
+          ),
+          child: image == null
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
+                )
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.file(
+                        File(image.path),
+                        fit: BoxFit.cover,
+                      ),
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.scrim.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            label,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: colorScheme.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubmitButton(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: _submitDraft,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+        ),
+        child: const Text(
+          '提交地铁站卫生间',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PublishTypeOptionTile extends StatelessWidget {
+  const _PublishTypeOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  icon,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

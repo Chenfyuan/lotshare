@@ -84,7 +84,9 @@ class _MyAppState extends State<MyApp> {
               ColorScheme darkColorScheme;
 
               final useDynamicColor = _themeController.useDynamicColor;
-              if (useDynamicColor && lightDynamic != null && darkDynamic != null) {
+              if (useDynamicColor &&
+                  lightDynamic != null &&
+                  darkDynamic != null) {
                 // 使用系统动态颜色
                 lightColorScheme = lightDynamic.harmonized();
                 darkColorScheme = darkDynamic.harmonized();
@@ -135,7 +137,8 @@ class _MyAppState extends State<MyApp> {
 class AppThemeController extends ChangeNotifier {
   AppThemeController(this._prefs) {
     final modeIndex = _prefs.getInt(_themeModeKey) ?? 0;
-    _themeMode = ThemeMode.values[modeIndex.clamp(0, ThemeMode.values.length - 1)];
+    _themeMode =
+        ThemeMode.values[modeIndex.clamp(0, ThemeMode.values.length - 1)];
     _useDynamicColor = _prefs.getBool(_useDynamicColorKey) ?? true;
     _textScale = _prefs.getDouble(_textScaleKey) ?? 1.0;
     _useGlassEffect = _prefs.getBool(_useGlassEffectKey) ?? false;
@@ -277,13 +280,27 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
-  void _showPublishModal() {
+  Future<void> _showPublishModal() async {
+    final selectedType = await showPublishTypePicker(context);
+    if (!mounted || selectedType == null) return;
+
+    Widget page;
+    switch (selectedType) {
+      case PublishToiletType.publicToilet:
+        page = const PublishPage();
+        break;
+      case PublishToiletType.subwayToilet:
+        page = const SubwayPublishPlaceholderPage();
+        break;
+    }
+
+    if (!mounted) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const PublishPage(),
+      builder: (context) => page,
     );
   }
 
@@ -423,7 +440,6 @@ class _MainNavigationState extends State<MainNavigation> {
     String label,
     int index,
   ) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isSelected = _currentIndex == index;
 
     return NavigationDestination(
@@ -465,8 +481,9 @@ class _MainNavigationState extends State<MainNavigation> {
         child: Icon(
           icon,
           size: iconSize,
-          color:
-              isSelected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
+          color: isSelected
+              ? colorScheme.onSecondaryContainer
+              : colorScheme.onSurfaceVariant,
         ),
       );
     }
@@ -476,7 +493,8 @@ class _MainNavigationState extends State<MainNavigation> {
       curve: Curves.easeOutCubic,
       padding: EdgeInsets.all(isSelected ? 8 : 6),
       decoration: BoxDecoration(
-        color: isSelected ? colorScheme.primary : colorScheme.secondaryContainer,
+        color:
+            isSelected ? colorScheme.primary : colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           if (isSelected)
@@ -490,8 +508,9 @@ class _MainNavigationState extends State<MainNavigation> {
       child: Icon(
         icon,
         size: iconSize,
-        color:
-            isSelected ? colorScheme.onPrimary : colorScheme.onSecondaryContainer,
+        color: isSelected
+            ? colorScheme.onPrimary
+            : colorScheme.onSecondaryContainer,
       ),
     );
   }

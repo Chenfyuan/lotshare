@@ -55,6 +55,7 @@ class MetroStation {
     required this.name,
     required this.sequenceIndex,
     required this.hasRestroom,
+    this.restroomLocation,
     this.latitude,
     this.longitude,
     this.lineCode,
@@ -68,6 +69,7 @@ class MetroStation {
   final String name;
   final int sequenceIndex;
   final bool hasRestroom;
+  final String? restroomLocation;
   final double? latitude;
   final double? longitude;
   final String? lineCode;
@@ -86,6 +88,7 @@ class MetroStation {
       name: json['name'] as String? ?? '',
       sequenceIndex: rawSequence is num ? rawSequence.toInt() : 0,
       hasRestroom: json['hasRestroom'] == true,
+      restroomLocation: json['restroomLocation'] as String?,
       latitude: rawLatitude is num ? rawLatitude.toDouble() : null,
       longitude: rawLongitude is num ? rawLongitude.toDouble() : null,
       lineCode: json['lineCode'] as String?,

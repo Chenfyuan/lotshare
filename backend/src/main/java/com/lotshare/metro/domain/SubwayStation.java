@@ -30,6 +30,9 @@ public class SubwayStation {
   @Column(nullable = false)
   private boolean hasRestroom = false;
 
+  @Column(length = 255)
+  private String restroomLocation;
+
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "line_id", nullable = false)
   private SubwayLine line;
@@ -84,6 +87,14 @@ public class SubwayStation {
 
   public void setHasRestroom(boolean hasRestroom) {
     this.hasRestroom = hasRestroom;
+  }
+
+  public String getRestroomLocation() {
+    return restroomLocation;
+  }
+
+  public void setRestroomLocation(String restroomLocation) {
+    this.restroomLocation = restroomLocation;
   }
 
   public SubwayLine getLine() {

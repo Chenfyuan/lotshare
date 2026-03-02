@@ -65,6 +65,7 @@ public class MetroImportService {
         station.setLatitude(stationPayload.latitude());
         station.setLongitude(stationPayload.longitude());
         station.setHasRestroom(Boolean.TRUE.equals(stationPayload.hasRestroom()));
+        station.setRestroomLocation(stationPayload.restroomLocation());
         stationRepository.save(station);
       }
     }

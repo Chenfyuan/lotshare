@@ -906,82 +906,100 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     required Color lineColor,
   }) {
     final theme = Theme.of(context);
+    final restroomLocation = station.restroomLocation?.trim();
+    final hasRestroomLocation =
+        restroomLocation != null && restroomLocation.isNotEmpty;
     final markerColor =
         station.hasRestroom ? lineColor : lineColor.withValues(alpha: 0.55);
     final markerTextColor = _lineLabelColor(lineColor.withValues(alpha: 1));
     final connectorColor = lineColor.withValues(alpha: 0.30);
-    const rowHeight = 64.0;
     const markerSize = 24.0;
-    return SizedBox(
-      height: rowHeight,
+    return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
             width: 30,
-            height: rowHeight,
-            child: Stack(
+            child: Column(
               children: [
-                if (!isLast)
-                  Positioned(
-                    left: (30 - 3) / 2,
-                    top: (rowHeight / 2) + 7,
-                    bottom: -1,
+                const SizedBox(height: 12),
+                Container(
+                  width: markerSize,
+                  height: markerSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: markerColor,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$stationNumber',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: stationNumber >= 100 ? 9 : 10,
+                      fontWeight: FontWeight.w700,
+                      color: markerTextColor,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+                if (!isLast) ...[
+                  const SizedBox(height: 4),
+                  Expanded(
                     child: Container(
                       width: 3,
                       color: connectorColor,
                     ),
                   ),
-                Positioned(
-                  left: (30 - markerSize) / 2,
-                  top: (rowHeight - markerSize) / 2,
-                  child: Container(
-                    width: markerSize,
-                    height: markerSize,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: markerColor,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '$stationNumber',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: stationNumber >= 100 ? 9 : 10,
-                        fontWeight: FontWeight.w700,
-                        color: markerTextColor,
-                        height: 1.0,
-                      ),
-                    ),
-                  ),
-                ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    station.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: hasRestroomLocation ? 2 : 1,
+                    child: Text(
+                      station.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
                     ),
                   ),
-                ),
-                if (station.hasRestroom) const SizedBox(width: 8),
-                if (station.hasRestroom)
-                  Icon(
-                    Icons.wc,
-                    size: 16,
-                    color: lineColor,
-                  ),
-              ],
+                  if (hasRestroomLocation) const SizedBox(width: 12),
+                  if (hasRestroomLocation)
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        restroomLocation,
+                        softWrap: true,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  if (station.hasRestroom) const SizedBox(width: 8),
+                  if (station.hasRestroom)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.wc,
+                        size: 16,
+                        color: lineColor,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

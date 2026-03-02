@@ -76,6 +76,7 @@ public class SubwayStationService {
         station.setLatitude(request.latitude());
         station.setLongitude(request.longitude());
         station.setHasRestroom(Boolean.TRUE.equals(request.hasRestroom()));
+        station.setRestroomLocation(request.restroomLocation());
         return Optional.of(toResponse(stationRepository.save(station)));
     }
 
@@ -96,6 +97,7 @@ public class SubwayStationService {
                     station.setLatitude(request.latitude());
                     station.setLongitude(request.longitude());
                     station.setHasRestroom(Boolean.TRUE.equals(request.hasRestroom()));
+                    station.setRestroomLocation(request.restroomLocation());
                     return toResponse(stationRepository.save(station));
                 });
     }
@@ -127,6 +129,7 @@ public class SubwayStationService {
                 station.getLatitude(),
                 station.getLongitude(),
                 station.isHasRestroom(),
+                station.getRestroomLocation(),
                 line != null ? line.getCode() : null,
                 line != null ? line.getName() : null,
                 city != null ? city.getCode() : null,

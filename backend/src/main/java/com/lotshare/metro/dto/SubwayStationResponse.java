@@ -8,6 +8,7 @@ public record SubwayStationResponse(
     double latitude,
     double longitude,
     boolean hasRestroom,
+    String restroomLocation,
     String lineCode,
     String lineName,
     String cityCode,

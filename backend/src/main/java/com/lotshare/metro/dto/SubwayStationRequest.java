@@ -11,5 +11,6 @@ public record SubwayStationRequest(
     @NotNull Integer sequenceIndex,
     @NotNull Double latitude,
     @NotNull Double longitude,
-    Boolean hasRestroom
+    Boolean hasRestroom,
+    String restroomLocation
 ) {}
