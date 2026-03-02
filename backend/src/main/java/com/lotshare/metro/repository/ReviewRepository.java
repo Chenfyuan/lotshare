@@ -1,12 +1,14 @@
 package com.lotshare.metro.repository;
 
 import com.lotshare.metro.domain.Review;
+import com.lotshare.metro.dto.ReviewCountResponse;
 
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     /**
@@ -26,6 +28,17 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
      */
     @EntityGraph(attributePaths = "photos")
     List<Review> findByUserIdOrderByCreatedAtDesc(String userId);
+
+    /**
+     * 按地点批量统计评论数量。
+     */
+    @Query("""
+        select new com.lotshare.metro.dto.ReviewCountResponse(r.locationId, count(r))
+        from Review r
+        where r.locationId in :locationIds
+        group by r.locationId
+        """)
+    List<ReviewCountResponse> countByLocationIds(List<String> locationIds);
 
     /**
      * 查询评论并立即加载图片列表。

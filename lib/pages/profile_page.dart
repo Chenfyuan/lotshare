@@ -39,8 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (response.success) {
           _user = response.data;
         } else {
-          _errorMessage =
-              context.l10n.tr('label_load_failed');
+          _errorMessage = context.l10n.tr('label_load_failed');
         }
       });
     }
@@ -50,7 +49,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final useGlass = AppThemeScope.of(context).useGlassEffect;
-    
+
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: useGlass
@@ -79,34 +78,6 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(_errorMessage!),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _loadUserData,
-              child: Text(context.l10n.tr('label_retry')),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_user == null) {
-      return Center(
-        child: Text(context.l10n.tr('label_user_empty')),
-      );
-    }
-
     return RefreshIndicator(
       onRefresh: _loadUserData,
       child: SingleChildScrollView(
@@ -114,12 +85,39 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Column(
           children: [
             const SizedBox(height: 20),
-            _buildUserProfile(context),
-            const SizedBox(height: 24),
-            _buildStatsSection(context),
-            const SizedBox(height: 32),
-            _buildAccountSection(context),
-            const SizedBox(height: 32),
+            if (_isLoading) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: CircularProgressIndicator(),
+              ),
+            ] else if (_errorMessage != null) ...[
+              _buildStatusCard(
+                context: context,
+                icon: Icons.cloud_off_rounded,
+                title: _errorMessage!,
+                subtitle: '用户信息暂时不可用，但本地设置仍可正常使用。',
+                actionLabel: context.l10n.tr('label_retry'),
+                onAction: _loadUserData,
+              ),
+              const SizedBox(height: 24),
+            ] else if (_user == null) ...[
+              _buildStatusCard(
+                context: context,
+                icon: Icons.person_off_outlined,
+                title: context.l10n.tr('label_user_empty'),
+                subtitle: '未读取到用户资料，你仍然可以调整应用设置。',
+                actionLabel: context.l10n.tr('label_retry'),
+                onAction: _loadUserData,
+              ),
+              const SizedBox(height: 24),
+            ] else ...[
+              _buildUserProfile(context),
+              const SizedBox(height: 24),
+              _buildStatsSection(context),
+              const SizedBox(height: 32),
+              _buildAccountSection(context),
+              const SizedBox(height: 32),
+            ],
             _buildSettingsSection(context),
             const SizedBox(height: 100),
           ],
@@ -137,9 +135,10 @@ class _ProfilePageState extends State<ProfilePage> {
             CircleAvatar(
               radius: 50,
               backgroundColor: colorScheme.primaryContainer,
-              backgroundImage: _user!.avatarUrl != null && _user!.avatarUrl!.isNotEmpty
-                  ? NetworkImage(_user!.avatarUrl!)
-                  : null,
+              backgroundImage:
+                  _user!.avatarUrl != null && _user!.avatarUrl!.isNotEmpty
+                      ? NetworkImage(_user!.avatarUrl!)
+                      : null,
               child: _user!.avatarUrl == null || _user!.avatarUrl!.isEmpty
                   ? Icon(
                       Icons.person,
@@ -253,7 +252,8 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildStatCard(BuildContext context, String value, String label, Color bgColor, Color textColor) {
+  Widget _buildStatCard(BuildContext context, String value, String label,
+      Color bgColor, Color textColor) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 20),
       decoration: BoxDecoration(
@@ -275,7 +275,7 @@ class _ProfilePageState extends State<ProfilePage> {
             label,
             style: TextStyle(
               fontSize: 12,
-              color: textColor.withOpacity(0.8),
+              color: textColor.withValues(alpha: 0.8),
             ),
           ),
         ],
@@ -358,6 +358,67 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  Widget _buildStatusCard({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              icon,
+              color: colorScheme.onSecondaryContainer,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: onAction,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMenuItem({
     required BuildContext context,
     required IconData icon,
@@ -370,7 +431,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceVariant,
+        color: colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: ListTile(

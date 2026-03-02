@@ -1,1 +1,4 @@
+com/lotshare/metro/dto/SubwayStationRestroomReviewRequest.class
+com/lotshare/metro/domain/SubwayRestroomReviewStatus.class
 com/lotshare/metro/dto/ReviewUpdateRequest.class
+com/lotshare/metro/dto/ReviewCountResponse.class

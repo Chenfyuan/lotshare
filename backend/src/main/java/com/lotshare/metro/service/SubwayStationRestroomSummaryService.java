@@ -1,6 +1,7 @@
 package com.lotshare.metro.service;
 
 import com.lotshare.metro.domain.SubwayStation;
+import com.lotshare.metro.domain.SubwayStationRestroom;
 import com.lotshare.metro.repository.SubwayStationRepository;
 import com.lotshare.metro.repository.SubwayStationRestroomRepository;
 import java.util.List;
@@ -27,12 +28,25 @@ public class SubwayStationRestroomSummaryService {
     if (station.getId() == null) {
       return;
     }
-    final List<com.lotshare.metro.domain.SubwayStationRestroom> availableRestrooms =
-        restroomRepository.findByStationIdAndIsAvailableTrueOrderByIdAsc(station.getId());
+    final List<SubwayStationRestroom> availableRestrooms =
+        restroomRepository.findPublicVisibleAvailableByStationIdOrderByIdAsc(station.getId());
     station.setHasRestroom(!availableRestrooms.isEmpty());
-    station.setRestroomLocation(
-        availableRestrooms.isEmpty() ? null : availableRestrooms.get(0).getLocationDesc()
-    );
+    station.setRestroomLocation(buildSummaryLocation(availableRestrooms));
     stationRepository.save(station);
+  }
+
+  /** 将多个厕所位置聚合成站点摘要，避免只保留第一条导致信息丢失。 */
+  private String buildSummaryLocation(List<SubwayStationRestroom> restrooms) {
+    if (restrooms.isEmpty()) {
+      return null;
+    }
+    final String summary = restrooms.stream()
+        .map(SubwayStationRestroom::getLocationDesc)
+        .filter(location -> location != null && !location.isBlank())
+        .map(String::trim)
+        .distinct()
+        .reduce((left, right) -> left + "；" + right)
+        .orElse("");
+    return summary.isBlank() ? null : summary;
   }
 }

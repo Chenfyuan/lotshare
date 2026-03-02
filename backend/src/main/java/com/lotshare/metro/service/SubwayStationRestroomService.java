@@ -1,9 +1,12 @@
 package com.lotshare.metro.service;
 
 import com.lotshare.metro.domain.SubwayStation;
+import com.lotshare.metro.domain.SubwayRestroomReviewStatus;
 import com.lotshare.metro.domain.SubwayStationRestroom;
+import com.lotshare.metro.dto.SubwayStationRestroomReviewRequest;
 import com.lotshare.metro.dto.SubwayStationRestroomRequest;
 import com.lotshare.metro.dto.SubwayStationRestroomResponse;
+import java.time.LocalDateTime;
 import com.lotshare.metro.repository.SubwayStationRepository;
 import com.lotshare.metro.repository.SubwayStationRestroomRepository;
 import java.util.Arrays;
@@ -39,7 +42,7 @@ public class SubwayStationRestroomService {
       String stationCode
   ) {
     return restroomRepository
-        .findByStationLineCityCodeAndStationLineCodeAndStationCodeOrderByIdAsc(
+        .findPublicVisibleByStationLineCityCodeAndStationLineCodeAndStationCodeOrderByIdAsc(
             cityCode, lineCode, stationCode)
         .stream()
         .map(this::toResponse)
@@ -59,6 +62,10 @@ public class SubwayStationRestroomService {
         .map(station -> {
           final SubwayStationRestroom restroom = new SubwayStationRestroom();
           restroom.setStation(station);
+          // 调试阶段暂时跳过审核流，提交后直接按已通过处理。
+          restroom.setReviewStatus(SubwayRestroomReviewStatus.APPROVED);
+          restroom.setReviewNote(null);
+          restroom.setReviewedAt(LocalDateTime.now());
           applyRequest(restroom, request);
           final SubwayStationRestroom saved = restroomRepository.save(restroom);
           summaryService.refreshSummary(station);
@@ -106,6 +113,30 @@ public class SubwayStationRestroomService {
         .orElse(false);
   }
 
+  /** 审核指定厕所明细。 */
+  @Transactional
+  public Optional<SubwayStationRestroomResponse> review(
+      String cityCode,
+      String lineCode,
+      String stationCode,
+      Long restroomId,
+      SubwayStationRestroomReviewRequest request
+  ) {
+    return restroomRepository
+        .findByIdAndStationLineCityCodeAndStationLineCodeAndStationCode(
+            restroomId, cityCode, lineCode, stationCode)
+        .map(restroom -> {
+          restroom.setReviewStatus(Boolean.TRUE.equals(request.approved())
+              ? SubwayRestroomReviewStatus.APPROVED
+              : SubwayRestroomReviewStatus.REJECTED);
+          restroom.setReviewNote(normalizeText(request.reviewNote()));
+          restroom.setReviewedAt(LocalDateTime.now());
+          final SubwayStationRestroom saved = restroomRepository.save(restroom);
+          summaryService.refreshSummary(restroom.getStation());
+          return toResponse(saved);
+        });
+  }
+
   /** 将请求 DTO 写入厕所实体。 */
   private void applyRequest(
       SubwayStationRestroom restroom,
@@ -137,6 +168,9 @@ public class SubwayStationRestroomService {
         restroom.getNote(),
         splitTags(restroom.getFeatureTags()),
         restroom.isAvailable(),
+        resolveReviewStatus(restroom).name(),
+        restroom.getReviewNote(),
+        restroom.getReviewedAt(),
         restroom.getCreatedAt(),
         restroom.getUpdatedAt()
     );
@@ -173,5 +207,12 @@ public class SubwayStationRestroomService {
         .map(String::trim)
         .filter(tag -> !tag.isEmpty())
         .toList();
+  }
+
+  /** 兼容旧数据：空状态按已通过处理。 */
+  private SubwayRestroomReviewStatus resolveReviewStatus(SubwayStationRestroom restroom) {
+    return restroom.getReviewStatus() == null
+        ? SubwayRestroomReviewStatus.APPROVED
+        : restroom.getReviewStatus();
   }
 }

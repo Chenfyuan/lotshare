@@ -26,6 +26,8 @@ class MetroService {
   final Map<String, DateTime> _linesCachedAt = {};
   final Map<String, List<MetroStation>> _stationsCache = {};
   final Map<String, DateTime> _stationsCachedAt = {};
+  final Map<String, List<MetroStationRestroom>> _restroomsCache = {};
+  final Map<String, DateTime> _restroomsCachedAt = {};
 
   static const Duration _cacheDuration = Duration(minutes: 5);
 
@@ -127,6 +129,32 @@ class MetroService {
       type: DioExceptionType.badResponse,
       message: '地铁站厕所接口返回格式不正确',
     );
+  }
+
+  Future<List<MetroStationRestroom>> fetchStationRestrooms(
+    String cityCode,
+    String lineCode,
+    String stationCode, {
+    bool forceRefresh = false,
+  }) async {
+    final cacheKey = '$cityCode::$lineCode::$stationCode';
+    if (!forceRefresh && _restroomsCache.containsKey(cacheKey)) {
+      final cachedAt = _restroomsCachedAt[cacheKey];
+      if (cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _cacheDuration) {
+        return _restroomsCache[cacheKey]!;
+      }
+    }
+    final response = await _dio.get(
+      '/api/v1/stations/${Uri.encodeComponent(cityCode)}/${Uri.encodeComponent(lineCode)}/${Uri.encodeComponent(stationCode)}/restrooms',
+    );
+    final data = response.data;
+    final content = _extractContent(data);
+    final restrooms =
+        content.map((e) => MetroStationRestroom.fromJson(e)).toList();
+    _restroomsCache[cacheKey] = restrooms;
+    _restroomsCachedAt[cacheKey] = DateTime.now();
+    return restrooms;
   }
 
   List<Map<String, dynamic>> _extractContent(dynamic data) {

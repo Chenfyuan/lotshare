@@ -32,6 +32,15 @@ public class SubwayStationRestroom {
   @Column(nullable = false)
   private boolean isAvailable = true;
 
+  @Enumerated(EnumType.STRING)
+  @Column(length = 16)
+  private SubwayRestroomReviewStatus reviewStatus;
+
+  @Column(length = 500)
+  private String reviewNote;
+
+  private LocalDateTime reviewedAt;
+
   @Column(nullable = false)
   private LocalDateTime createdAt;
 
@@ -43,6 +52,9 @@ public class SubwayStationRestroom {
     final LocalDateTime now = LocalDateTime.now();
     createdAt = now;
     updatedAt = now;
+    if (reviewStatus == null) {
+      reviewStatus = SubwayRestroomReviewStatus.PENDING;
+    }
   }
 
   @PreUpdate
@@ -108,5 +120,29 @@ public class SubwayStationRestroom {
 
   public LocalDateTime getUpdatedAt() {
     return updatedAt;
+  }
+
+  public SubwayRestroomReviewStatus getReviewStatus() {
+    return reviewStatus;
+  }
+
+  public void setReviewStatus(SubwayRestroomReviewStatus reviewStatus) {
+    this.reviewStatus = reviewStatus;
+  }
+
+  public String getReviewNote() {
+    return reviewNote;
+  }
+
+  public void setReviewNote(String reviewNote) {
+    this.reviewNote = reviewNote;
+  }
+
+  public LocalDateTime getReviewedAt() {
+    return reviewedAt;
+  }
+
+  public void setReviewedAt(LocalDateTime reviewedAt) {
+    this.reviewedAt = reviewedAt;
   }
 }

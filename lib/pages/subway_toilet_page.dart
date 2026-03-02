@@ -1,10 +1,15 @@
+import 'dart:ui';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:fl_amap/fl_amap.dart' as fl;
 import '../main.dart';
 import '../models/models.dart';
+import 'review_page.dart';
 import '../services/metro_service.dart';
+import '../services/review_service.dart';
 import '../widgets/app_toast.dart';
 import '../l10n/app_localizations.dart';
 
@@ -22,6 +27,7 @@ class SubwayToiletPage extends StatefulWidget {
 
 class _SubwayToiletPageState extends State<SubwayToiletPage> {
   final MetroService _metroService = MetroService();
+  final ReviewService _reviewService = ReviewService();
   final fl.FlAMapLocation _locationPlugin = fl.FlAMapLocation();
 
   String? _subwayCityCode;
@@ -40,6 +46,7 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
   bool _isLocating = false;
   bool _isRefreshingRemote = false;
   String? _currentLocationLabel;
+  String? _nearestRestroomStationLabel;
 
   bool get _isLocationPlatformSupported =>
       !kIsWeb &&
@@ -77,6 +84,10 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     setState(() {
       _currentLocationLabel = coordinate.label;
     });
+    await _focusNearestRestroomStation(
+      coordinate: coordinate,
+      showErrors: showErrors,
+    );
   }
 
   Future<void> _loadMetroCities({bool forceRefresh = false}) async {
@@ -234,6 +245,71 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     }
   }
 
+  Future<void> _focusNearestRestroomStation({
+    required _LocationCoordinate coordinate,
+    required bool showErrors,
+  }) async {
+    final cityCode = _subwayCityCode;
+    if (cityCode == null || _metroLines.isEmpty) {
+      return;
+    }
+
+    _NearestRestroomMatch? nearestMatch;
+    for (final line in _metroLines) {
+      final stations = await _metroService.fetchStations(
+        cityCode,
+        line.code,
+      );
+      for (final station in stations) {
+        if (!station.hasRestroom ||
+            station.latitude == null ||
+            station.longitude == null) {
+          continue;
+        }
+        final distance = _distanceInMeters(
+          coordinate.latitude,
+          coordinate.longitude,
+          station.latitude!,
+          station.longitude!,
+        );
+        if (nearestMatch == null || distance < nearestMatch.distanceMeters) {
+          nearestMatch = _NearestRestroomMatch(
+            line: line,
+            station: station,
+            stations: stations,
+            distanceMeters: distance,
+          );
+        }
+      }
+    }
+
+    if (!mounted) return;
+
+    if (nearestMatch == null) {
+      setState(() {
+        _nearestRestroomStationLabel = '当前城市暂无已收录的地铁站卫生间';
+      });
+      if (showErrors) {
+        _showToast('当前城市暂无已收录的地铁站卫生间');
+      }
+      return;
+    }
+
+    final match = nearestMatch;
+    final roundedDistance = match.distanceMeters < 1000
+        ? '${match.distanceMeters.round()}m'
+        : '${(match.distanceMeters / 1000).toStringAsFixed(1)}km';
+
+    setState(() {
+      _nearestRestroomStationLabel =
+          '最近地铁站卫生间：${match.station.name} · ${match.line.name} · $roundedDistance';
+      _subwayLines = [match.line.name];
+      _metroStations = match.stations;
+      _metroStationsError = null;
+      _loadingMetroStations = false;
+    });
+  }
+
   Future<void> _toggleLineSelection(String lineName) async {
     setState(() {
       _subwayLines = [lineName];
@@ -261,6 +337,29 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     final intValue = int.tryParse(value, radix: 16);
     if (intValue == null) return null;
     return Color(intValue);
+  }
+
+  double _distanceInMeters(
+    double startLatitude,
+    double startLongitude,
+    double endLatitude,
+    double endLongitude,
+  ) {
+    const earthRadius = 6371000.0;
+    final dLat = _degreesToRadians(endLatitude - startLatitude);
+    final dLng = _degreesToRadians(endLongitude - startLongitude);
+    final startLatRad = _degreesToRadians(startLatitude);
+    final endLatRad = _degreesToRadians(endLatitude);
+    final a = (math.sin(dLat / 2) * math.sin(dLat / 2)) +
+        math.cos(startLatRad) *
+            math.cos(endLatRad) *
+            (math.sin(dLng / 2) * math.sin(dLng / 2));
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadius * c;
+  }
+
+  double _degreesToRadians(double degrees) {
+    return degrees * 3.1415926535897932 / 180.0;
   }
 
   Color _lineLabelColor(Color backgroundColor) {
@@ -507,6 +606,442 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     );
   }
 
+  List<String> _extractRestroomSummaryItems(MetroStation station) {
+    final summary = station.restroomLocation?.trim();
+    if (summary == null || summary.isEmpty) {
+      return const <String>[];
+    }
+    return summary
+        .split(RegExp(r'[；;]'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+  }
+
+  String _buildRestroomReviewLocationId(
+    MetroStation station,
+    MetroStationRestroom restroom,
+    int index,
+  ) {
+    if (restroom.id != null) {
+      return 'metro_station_restroom_${restroom.id}';
+    }
+    final cityCode = station.cityCode ?? _subwayCityCode ?? 'unknown_city';
+    final lineCode =
+        station.lineCode ?? _subwayLines.firstOrNull ?? 'unknown_line';
+    return 'metro_station_restroom_${cityCode}_${lineCode}_${station.code}_${index + 1}';
+  }
+
+  Future<void> _openRestroomReviewPage(
+    BuildContext sheetContext,
+    MetroStation station,
+    MetroStationRestroom restroom,
+    int index,
+  ) async {
+    final placeName = '${station.name} · ${restroom.locationDesc}';
+    final locationId = _buildRestroomReviewLocationId(station, restroom, index);
+    Navigator.of(sheetContext).pop();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewPage(
+          placeName: placeName,
+          locationId: locationId,
+        ),
+      ),
+    );
+  }
+
+  Future<_StationRestroomSheetData> _loadStationRestroomSheetData(
+    MetroStation station,
+    String cityCode,
+    String lineCode,
+    String stationCode,
+  ) async {
+    final restrooms = await _metroService.fetchStationRestrooms(
+      cityCode,
+      lineCode,
+      stationCode,
+      forceRefresh: true,
+    );
+    final locationIds = <String>[
+      for (var i = 0; i < restrooms.length; i++)
+        _buildRestroomReviewLocationId(station, restrooms[i], i),
+    ];
+    final countsResponse =
+        await _reviewService.getLocationReviewCounts(locationIds);
+    return _StationRestroomSheetData(
+      restrooms: restrooms,
+      reviewCounts:
+          countsResponse.success ? (countsResponse.data ?? const {}) : const {},
+    );
+  }
+
+  Future<void> _showStationRestrooms(MetroStation station) async {
+    final cityCode = station.cityCode ?? _subwayCityCode;
+    final lineCode = station.lineCode ??
+        _findMetroLineByName(_subwayLines.firstOrNull ?? '')?.code;
+    final stationCode = station.code;
+    if (cityCode == null || lineCode == null || stationCode.isEmpty) {
+      _showToast('缺少站点信息，无法查看洗手间列表');
+      return;
+    }
+
+    final future = _loadStationRestroomSheetData(
+      station,
+      cityCode,
+      lineCode,
+      stationCode,
+    );
+    final useGlass = AppThemeScope.of(context).useGlassEffect;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final colorScheme = Theme.of(sheetContext).colorScheme;
+        final body = Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.72,
+          ),
+          decoration: BoxDecoration(
+            color: useGlass
+                ? colorScheme.surface.withValues(alpha: 0.72)
+                : colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(28),
+            ),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.25),
+            ),
+          ),
+          child: FutureBuilder<_StationRestroomSheetData>(
+            future: future,
+            builder: (context, snapshot) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${station.name} · 洗手间列表',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '展示该站已收录的洗手间位置明细。',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '点按卡片可查看该洗手间的评价。',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const Expanded(
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        ),
+                      ),
+                    )
+                  else if (snapshot.hasError)
+                    Expanded(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            '加载洗手间列表失败',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final sheetData = snapshot.data ??
+                              const _StationRestroomSheetData();
+                          final restrooms = sheetData.restrooms;
+                          if (restrooms.isEmpty) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  '当前站点暂无洗手间明细',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                            );
+                          }
+                          return ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                            itemCount: restrooms.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final restroom = restrooms[index];
+                              final reviewCount = sheetData.reviewCounts[
+                                      _buildRestroomReviewLocationId(
+                                    station,
+                                    restroom,
+                                    index,
+                                  )] ??
+                                  0;
+                              return Card(
+                                elevation: 0,
+                                color: colorScheme.surfaceContainerHigh,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(18),
+                                  onTap: () => _openRestroomReviewPage(
+                                    sheetContext,
+                                    station,
+                                    restroom,
+                                    index,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              width: 28,
+                                              height: 28,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: colorScheme
+                                                    .primaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                '${index + 1}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: colorScheme
+                                                          .onPrimaryContainer,
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                restroom.locationDesc,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      height: 1.4,
+                                                    ),
+                                              ),
+                                            ),
+                                            if ((restroom.zoneTag?.isNotEmpty ??
+                                                false))
+                                              const SizedBox(width: 8),
+                                            if ((restroom.zoneTag?.isNotEmpty ??
+                                                false))
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: colorScheme
+                                                      .secondaryContainer,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                ),
+                                                child: Text(
+                                                  restroom.zoneTag!,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: colorScheme
+                                                            .onSecondaryContainer,
+                                                      ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        if (restroom
+                                            .featureTags.isNotEmpty) ...[
+                                          const SizedBox(height: 10),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: restroom.featureTags
+                                                .map(
+                                                  (tag) => Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 6,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: colorScheme
+                                                          .surfaceContainerHighest,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      tag,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: colorScheme
+                                                                .onSurfaceVariant,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                )
+                                                .toList(),
+                                          ),
+                                        ],
+                                        if (restroom.note != null &&
+                                            restroom.note!
+                                                .trim()
+                                                .isNotEmpty) ...[
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            restroom.note!.trim(),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                  height: 1.45,
+                                                ),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.rate_review_outlined,
+                                              size: 16,
+                                              color: colorScheme.primary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              '查看评价',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    color: colorScheme.primary,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: colorScheme
+                                                    .primaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                '$reviewCount',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: colorScheme
+                                                          .onPrimaryContainer,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 18,
+                                              color: colorScheme.primary,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: useGlass
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: body,
+                )
+              : body,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedCityCode =
@@ -524,7 +1059,11 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: _buildNearestStationBar(),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: _buildMetroHeaderCard(
             selectedCityCode: selectedCityCode,
             selectedLineName: selectedLineName,
@@ -581,9 +1120,7 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
         );
         final selectedChipColor = headerTextColor;
         final selectedChipTextColor = headerColor;
-        final directionBgColor = chipBgColor;
         final chipTextColor = _lineLabelColor(chipBgColor);
-        final directionTextColor = chipTextColor;
 
         return Card(
           margin: EdgeInsets.zero,
@@ -593,12 +1130,12 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
             borderRadius: BorderRadius.circular(24),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  height: 44,
+                  height: 40,
                   child: _loadingMetroCities
                       ? const Center(
                           child: SizedBox(
@@ -632,13 +1169,13 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
                               shape: const StadiumBorder(),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 10,
+                                vertical: 8,
                               ),
                             );
                           },
                         ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -650,18 +1187,18 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
                             selectedLineName,
                             style: Theme.of(context)
                                 .textTheme
-                                .headlineMedium
+                                .headlineSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   color: headerTextColor,
                                 ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Text(
                             _buildLineDetailText(selectedLineName),
                             style: Theme.of(context)
                                 .textTheme
-                                .bodyLarge
+                                .bodyMedium
                                 ?.copyWith(
                                   color:
                                       headerTextColor.withValues(alpha: 0.94),
@@ -671,45 +1208,11 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Tooltip(
-                      message: _currentLocationLabel ??
-                          context.l10n.tr('label_refresh'),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: directionBgColor,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: _isLocating
-                              ? null
-                              : () => _refreshCurrentLocation(showErrors: true),
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: _isLocating
-                                ? SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: directionTextColor,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.my_location_rounded,
-                                    size: 20,
-                                    color: directionTextColor,
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 SizedBox(
-                  height: 52,
+                  height: 46,
                   child: _loadingMetroLines
                       ? const Center(
                           child: SizedBox(
@@ -745,7 +1248,7 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
                               shape: const StadiumBorder(),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
-                                vertical: 10,
+                                vertical: 8,
                               ),
                             );
                           },
@@ -766,6 +1269,74 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildNearestStationBar() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Center(
+              child: _isLocating
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: colorScheme.primary,
+                      ),
+                    )
+                  : Icon(
+                      Icons.my_location_rounded,
+                      size: 20,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _nearestRestroomStationLabel ??
+                  (_currentLocationLabel == null
+                      ? '定位后自动寻找最近的地铁站卫生间'
+                      : '正在根据当前位置寻找最近的地铁站卫生间'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                  ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: _currentLocationLabel ?? context.l10n.tr('label_refresh'),
+            child: IconButton.filledTonal(
+              onPressed: _isLocating
+                  ? null
+                  : () => _refreshCurrentLocation(showErrors: true),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -906,9 +1477,13 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
     required Color lineColor,
   }) {
     final theme = Theme.of(context);
-    final restroomLocation = station.restroomLocation?.trim();
-    final hasRestroomLocation =
-        restroomLocation != null && restroomLocation.isNotEmpty;
+    final restroomSummaries = _extractRestroomSummaryItems(station);
+    final primaryRestroomLocation =
+        restroomSummaries.isNotEmpty ? restroomSummaries.first : null;
+    final additionalRestroomCount =
+        restroomSummaries.length > 1 ? restroomSummaries.length - 1 : 0;
+    final shouldShowListAction = station.hasRestroom &&
+        (additionalRestroomCount > 0 || primaryRestroomLocation == null);
     final markerColor =
         station.hasRestroom ? lineColor : lineColor.withValues(alpha: 0.55);
     final markerTextColor = _lineLabelColor(lineColor.withValues(alpha: 1));
@@ -958,45 +1533,112 @@ class _SubwayToiletPageState extends State<SubwayToiletPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    flex: hasRestroomLocation ? 2 : 1,
-                    child: Text(
-                      station.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        height: 1.25,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          station.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (primaryRestroomLocation != null) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1.5),
+                                child: Icon(
+                                  Icons.location_on_rounded,
+                                  size: 14,
+                                  color: lineColor.withValues(alpha: 0.92),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  primaryRestroomLocation,
+                                  softWrap: true,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (hasRestroomLocation) const SizedBox(width: 12),
-                  if (hasRestroomLocation)
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        restroomLocation,
-                        softWrap: true,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.35,
+                  if (shouldShowListAction) const SizedBox(width: 12),
+                  if (shouldShowListAction)
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => _showStationRestrooms(station),
+                        child: Ink(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer
+                                .withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.wc,
+                                size: 15,
+                                color: theme.colorScheme.onSecondaryContainer,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                additionalRestroomCount > 0
+                                    ? '另有 $additionalRestroomCount 处'
+                                    : '查看列表',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: theme.colorScheme.onSecondaryContainer,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  if (station.hasRestroom) const SizedBox(width: 8),
-                  if (station.hasRestroom)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.wc,
-                        size: 16,
-                        color: lineColor,
-                      ),
+                  if (station.hasRestroom && !shouldShowListAction)
+                    const SizedBox(width: 8),
+                  if (station.hasRestroom && !shouldShowListAction)
+                    Icon(
+                      Icons.wc,
+                      size: 16,
+                      color: lineColor,
                     ),
                 ],
               ),
@@ -1014,4 +1656,28 @@ class _LocationCoordinate {
   final double latitude;
   final double longitude;
   final String? label;
+}
+
+class _NearestRestroomMatch {
+  const _NearestRestroomMatch({
+    required this.line,
+    required this.station,
+    required this.stations,
+    required this.distanceMeters,
+  });
+
+  final MetroLine line;
+  final MetroStation station;
+  final List<MetroStation> stations;
+  final double distanceMeters;
+}
+
+class _StationRestroomSheetData {
+  const _StationRestroomSheetData({
+    this.restrooms = const <MetroStationRestroom>[],
+    this.reviewCounts = const <String, int>{},
+  });
+
+  final List<MetroStationRestroom> restrooms;
+  final Map<String, int> reviewCounts;
 }

@@ -17,6 +17,9 @@ public record SubwayStationRestroomResponse(
     String note,
     List<String> featureTags,
     boolean isAvailable,
+    String reviewStatus,
+    String reviewNote,
+    LocalDateTime reviewedAt,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

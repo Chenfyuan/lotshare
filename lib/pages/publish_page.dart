@@ -11,9 +11,11 @@ import 'dart:io';
 import '../main.dart';
 import '../models/metro_models.dart';
 import '../services/metro_service.dart';
+import '../services/review_service.dart';
 import '../widgets/m3_rating_bar.dart';
 import '../widgets/app_toast.dart';
 import '../l10n/app_localizations.dart';
+import 'review_page.dart';
 
 enum PublishToiletType {
   publicToilet,
@@ -1184,6 +1186,7 @@ class _SubwayPublishPlaceholderPageState
   ];
 
   final MetroService _metroService = MetroService();
+  final ReviewService _reviewService = ReviewService();
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _positionController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
@@ -1199,13 +1202,17 @@ class _SubwayPublishPlaceholderPageState
   bool _loadingMetroCities = true;
   bool _loadingMetroLines = false;
   bool _loadingMetroStations = false;
+  bool _loadingStationRestrooms = false;
   bool _isSubmitting = false;
   String? _metroLoadError;
+  String? _stationRestroomsError;
   String? _selectedCityCode;
   String? _selectedLineCode;
   String? _selectedStationCode;
   String _selectedZone = _zoneOptions.first;
   final Set<String> _selectedTags = {'免费', '站内可达'};
+  List<MetroStationRestroom> _stationRestrooms = [];
+  Map<String, int> _stationRestroomReviewCounts = {};
 
   MetroCity? get _selectedCity {
     for (final city in _metroCities) {
@@ -1263,9 +1270,11 @@ class _SubwayPublishPlaceholderPageState
         _selectedCityCode = firstCity?.code;
         _metroLines = [];
         _metroStations = [];
+        _stationRestrooms = [];
         _selectedLineCode = null;
         _selectedStationCode = null;
         _loadingMetroCities = false;
+        _stationRestroomsError = null;
       });
       if (firstCity != null) {
         await _loadMetroLines(firstCity.code);
@@ -1285,8 +1294,10 @@ class _SubwayPublishPlaceholderPageState
       _metroLoadError = null;
       _metroLines = [];
       _metroStations = [];
+      _stationRestrooms = [];
       _selectedLineCode = null;
       _selectedStationCode = null;
+      _stationRestroomsError = null;
     });
     try {
       final lines = await _metroService.fetchLines(
@@ -1317,7 +1328,9 @@ class _SubwayPublishPlaceholderPageState
       _loadingMetroStations = true;
       _metroLoadError = null;
       _metroStations = [];
+      _stationRestrooms = [];
       _selectedStationCode = null;
+      _stationRestroomsError = null;
     });
     try {
       final stations = await _metroService.fetchStations(
@@ -1332,6 +1345,13 @@ class _SubwayPublishPlaceholderPageState
         _selectedStationCode = firstStation?.code;
         _loadingMetroStations = false;
       });
+      if (firstStation != null) {
+        await _loadStationRestrooms(
+          cityCode: cityCode,
+          lineCode: lineCode,
+          stationCode: firstStation.code,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -1365,6 +1385,121 @@ class _SubwayPublishPlaceholderPageState
     setState(() {
       _selectedStationCode = stationCode;
     });
+    final cityCode = _selectedCityCode;
+    final lineCode = _selectedLineCode;
+    if (cityCode != null && lineCode != null) {
+      _loadStationRestrooms(
+        cityCode: cityCode,
+        lineCode: lineCode,
+        stationCode: stationCode,
+      );
+    }
+  }
+
+  Future<void> _loadStationRestrooms({
+    required String cityCode,
+    required String lineCode,
+    required String stationCode,
+  }) async {
+    setState(() {
+      _loadingStationRestrooms = true;
+      _stationRestroomsError = null;
+      _stationRestrooms = [];
+      _stationRestroomReviewCounts = {};
+    });
+    try {
+      final restrooms = await _metroService.fetchStationRestrooms(
+        cityCode,
+        lineCode,
+        stationCode,
+        forceRefresh: true,
+      );
+      final reviewCounts = await _loadStationRestroomReviewCounts(
+        cityCode: cityCode,
+        lineCode: lineCode,
+        stationCode: stationCode,
+        restrooms: restrooms,
+      );
+      if (!mounted) return;
+      setState(() {
+        _stationRestrooms = restrooms;
+        _stationRestroomReviewCounts = reviewCounts;
+        _loadingStationRestrooms = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingStationRestrooms = false;
+        _stationRestroomsError = '加载该站洗手间列表失败';
+      });
+    }
+  }
+
+  Future<Map<String, int>> _loadStationRestroomReviewCounts({
+    required String cityCode,
+    required String lineCode,
+    required String stationCode,
+    required List<MetroStationRestroom> restrooms,
+  }) async {
+    if (restrooms.isEmpty) {
+      return const <String, int>{};
+    }
+    final locationIds = <String>[
+      for (var i = 0; i < restrooms.length; i++)
+        _buildRestroomReviewLocationId(
+          cityCode: cityCode,
+          lineCode: lineCode,
+          stationCode: stationCode,
+          restroom: restrooms[i],
+          index: i,
+        ),
+    ];
+    final response = await _reviewService.getLocationReviewCounts(locationIds);
+    return response.success
+        ? (response.data ?? const <String, int>{})
+        : const <String, int>{};
+  }
+
+  String _buildRestroomReviewLocationId({
+    required String cityCode,
+    required String lineCode,
+    required String stationCode,
+    required MetroStationRestroom restroom,
+    required int index,
+  }) {
+    if (restroom.id != null) {
+      return 'metro_station_restroom_${restroom.id}';
+    }
+    return 'metro_station_restroom_${cityCode}_${lineCode}_${stationCode}_${index + 1}';
+  }
+
+  Future<void> _openStationRestroomReviewPage(
+    MetroStationRestroom restroom,
+    int index,
+  ) async {
+    final cityCode = _selectedCityCode;
+    final lineCode = _selectedLineCode;
+    final stationCode = _selectedStationCode;
+    final stationName = _selectedStation?.name ?? restroom.stationName ?? '地铁站';
+    if (cityCode == null || lineCode == null || stationCode == null) {
+      _showToast('请先选择站点');
+      return;
+    }
+    final locationId = _buildRestroomReviewLocationId(
+      cityCode: cityCode,
+      lineCode: lineCode,
+      stationCode: stationCode,
+      restroom: restroom,
+      index: index,
+    );
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewPage(
+          placeName: '$stationName · ${restroom.locationDesc}',
+          locationId: locationId,
+        ),
+      ),
+    );
   }
 
   Future<void> _retryMetroData() async {
@@ -1430,8 +1565,9 @@ class _SubwayPublishPlaceholderPageState
         featureTags: _selectedTags.toList(),
       );
       if (!mounted) return;
-      _updateSelectedStationSummary(created.locationDesc);
-      _showToast('已提交到地铁站厕所明细');
+      _showToast(
+        created.reviewStatus == 'APPROVED' ? '已提交成功，已直接发布' : '已提交成功',
+      );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -1451,33 +1587,6 @@ class _SubwayPublishPlaceholderPageState
       return stationHint;
     }
     return '例如：A口安检后右转约20米，客服中心旁；或 2号站台车尾电梯后侧。';
-  }
-
-  void _updateSelectedStationSummary(String summaryLocation) {
-    final stationCode = _selectedStationCode;
-    if (stationCode == null) return;
-    final nextStations = _metroStations.map((station) {
-      if (station.code != stationCode) {
-        return station;
-      }
-      return MetroStation(
-        id: station.id,
-        code: station.code,
-        name: station.name,
-        sequenceIndex: station.sequenceIndex,
-        hasRestroom: true,
-        restroomLocation: summaryLocation,
-        latitude: station.latitude,
-        longitude: station.longitude,
-        lineCode: station.lineCode,
-        lineName: station.lineName,
-        cityCode: station.cityCode,
-        cityName: station.cityName,
-      );
-    }).toList();
-    setState(() {
-      _metroStations = nextStations;
-    });
   }
 
   @override
@@ -1523,7 +1632,7 @@ class _SubwayPublishPlaceholderPageState
                   _buildSectionCard(
                     context: context,
                     title: '地铁信息',
-                    subtitle: '先锁定城市、线路和站点，后续可以联动自动补全。',
+                    subtitle: '先锁定城市、线路和站点。下面提交的是当前站点下的一个洗手间点位。',
                     child: Column(
                       children: [
                         Row(
@@ -1621,8 +1730,15 @@ class _SubwayPublishPlaceholderPageState
                   const SizedBox(height: 16),
                   _buildSectionCard(
                     context: context,
+                    title: '该站已收录洗手间',
+                    subtitle: '用于避免重复录入。每次提交只新增 1 个洗手间；如站内有多个，请分别提交。',
+                    child: _buildExistingRestroomsSection(context),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context: context,
                     title: '洗手间位置',
-                    subtitle: '建议同时描述楼层和相对位置，方便用户快速找到。',
+                    subtitle: '请填写当前这一个洗手间点位的楼层和相对位置。',
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1684,7 +1800,7 @@ class _SubwayPublishPlaceholderPageState
                   _buildSectionCard(
                     context: context,
                     title: '现场照片',
-                    subtitle: '建议至少一张入口定位图，一张门牌或环境图。',
+                    subtitle: '图片仍用于前端预览，当前版本暂未上传到后端。',
                     child: Row(
                       children: [
                         Expanded(
@@ -1720,7 +1836,7 @@ class _SubwayPublishPlaceholderPageState
                   _buildSectionCard(
                     context: context,
                     title: '补充说明',
-                    subtitle: '这里适合写排队情况、开放时间、是否需过闸等信息。',
+                    subtitle: '补充当前这个洗手间点位的排队情况、开放时间、是否需过闸等信息。',
                     child: _buildTextAreaField(
                       context,
                       label: '备注',
@@ -1796,7 +1912,7 @@ class _SubwayPublishPlaceholderPageState
           Text(
             _selectedCity == null
                 ? '正在连接地铁后端服务，拉取城市、线路和站点数据。'
-                : '当前选择：${_selectedCity?.name ?? '-'} · ${_selectedLine?.name ?? '-'} · ${_selectedStation?.name ?? '-'}',
+                : '当前选择：${_selectedCity?.name ?? '-'} · ${_selectedLine?.name ?? '-'} · ${_selectedStation?.name ?? '-'}。每次提交只会为该站新增 1 个洗手间点位；如站内有多个，请分别提交。',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onPrimaryContainer.withValues(alpha: 0.9),
                   height: 1.5,
@@ -2077,13 +2193,269 @@ class _SubwayPublishPlaceholderPageState
                 ),
               )
             : const Text(
-                '提交地铁站卫生间',
+                '新增这个洗手间',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                 ),
               ),
       ),
+    );
+  }
+
+  Widget _buildExistingRestroomsSection(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (_loadingStationRestrooms) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.2),
+          ),
+        ),
+      );
+    }
+    if (_stationRestroomsError != null) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              _stationRestroomsError!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () {
+              final cityCode = _selectedCityCode;
+              final lineCode = _selectedLineCode;
+              final stationCode = _selectedStationCode;
+              if (cityCode != null && lineCode != null && stationCode != null) {
+                _loadStationRestrooms(
+                  cityCode: cityCode,
+                  lineCode: lineCode,
+                  stationCode: stationCode,
+                );
+              }
+            },
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('重试'),
+          ),
+        ],
+      );
+    }
+    if (_selectedStationCode == null) {
+      return Text(
+        '请先选择站点。',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+      );
+    }
+    if (_stationRestrooms.isEmpty) {
+      return Text(
+        '该站暂未收录洗手间，你提交的将是第 1 条记录。',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              height: 1.45,
+            ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '已收录 ${_stationRestrooms.length} 处',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 10),
+        ..._stationRestrooms.asMap().entries.map((entry) {
+          final index = entry.key;
+          final restroom = entry.value;
+          final reviewCount =
+              _stationRestroomReviewCounts[_buildRestroomReviewLocationId(
+                    cityCode: _selectedCityCode ?? '',
+                    lineCode: _selectedLineCode ?? '',
+                    stationCode: _selectedStationCode ?? '',
+                    restroom: restroom,
+                    index: index,
+                  )] ??
+                  0;
+          return Padding(
+            padding: EdgeInsets.only(
+                bottom: index == _stationRestrooms.length - 1 ? 0 : 10),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _openStationRestroomReviewPage(restroom, index),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surface.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${index + 1}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              restroom.locationDesc,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.35,
+                                  ),
+                            ),
+                          ),
+                          if ((restroom.zoneTag?.isNotEmpty ?? false))
+                            const SizedBox(width: 8),
+                          if ((restroom.zoneTag?.isNotEmpty ?? false))
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                restroom.zoneTag!,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colorScheme.onSecondaryContainer,
+                                    ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (restroom.featureTags.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: restroom.featureTags
+                              .map(
+                                (tag) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    tag,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.rate_review_outlined,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '查看评价',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '$reviewCount',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: colorScheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
     );
   }
 }

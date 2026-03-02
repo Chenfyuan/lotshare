@@ -1,6 +1,7 @@
 package com.lotshare.metro.controller;
 
 import com.lotshare.metro.dto.ReviewCreateRequest;
+import com.lotshare.metro.dto.ReviewCountResponse;
 import com.lotshare.metro.dto.ReviewLikeRequest;
 import com.lotshare.metro.dto.ReviewReportRequest;
 import com.lotshare.metro.dto.ReviewResponse;
@@ -38,6 +39,16 @@ public class ReviewController {
             @RequestParam(value = "sort", required = false, defaultValue = "latest") String sort
     ) {
         return reviewService.listByLocation(locationId, sort);
+    }
+
+    /**
+     * 按地点批量返回评论数量，供列表卡片做轻量展示。
+     */
+    @GetMapping("/reviews/counts")
+    public List<ReviewCountResponse> countByLocations(
+            @RequestParam("locationIds") List<String> locationIds
+    ) {
+        return reviewService.countByLocations(locationIds);
     }
 
     /**

@@ -114,6 +114,8 @@ class MetroStationRestroom {
     this.note,
     required this.featureTags,
     required this.isAvailable,
+    required this.reviewStatus,
+    this.reviewNote,
   });
 
   final int? id;
@@ -129,6 +131,8 @@ class MetroStationRestroom {
   final String? note;
   final List<String> featureTags;
   final bool isAvailable;
+  final String reviewStatus;
+  final String? reviewNote;
 
   factory MetroStationRestroom.fromJson(Map<String, dynamic> json) {
     final dynamic rawId = json['id'];
@@ -154,6 +158,8 @@ class MetroStationRestroom {
               .toList()
           : const <String>[],
       isAvailable: json['isAvailable'] != false,
+      reviewStatus: json['reviewStatus'] as String? ?? 'PENDING',
+      reviewNote: json['reviewNote'] as String?,
     );
   }
 }

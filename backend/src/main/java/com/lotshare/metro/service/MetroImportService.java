@@ -2,8 +2,10 @@ package com.lotshare.metro.service;
 
 import com.lotshare.metro.domain.City;
 import com.lotshare.metro.domain.SubwayLine;
+import com.lotshare.metro.domain.SubwayRestroomReviewStatus;
 import com.lotshare.metro.domain.SubwayStation;
 import com.lotshare.metro.domain.SubwayStationRestroom;
+import java.time.LocalDateTime;
 import com.lotshare.metro.dto.MetroImportRequest;
 import com.lotshare.metro.repository.CityRepository;
 import com.lotshare.metro.repository.SubwayLineRepository;
@@ -104,6 +106,8 @@ public class MetroImportService {
       restroom.setStation(station);
       restroom.setLocationDesc(stationPayload.restroomLocation().trim());
       restroom.setAvailable(true);
+      restroom.setReviewStatus(SubwayRestroomReviewStatus.APPROVED);
+      restroom.setReviewedAt(LocalDateTime.now());
       restroomRepository.save(restroom);
     }
   }
@@ -120,6 +124,8 @@ public class MetroImportService {
     restroom.setNote(normalizeText(restroomPayload.note()));
     restroom.setFeatureTags(joinTags(restroomPayload.featureTags()));
     restroom.setAvailable(restroomPayload.isAvailable() == null || restroomPayload.isAvailable());
+    restroom.setReviewStatus(SubwayRestroomReviewStatus.APPROVED);
+    restroom.setReviewedAt(LocalDateTime.now());
     return restroom;
   }
 

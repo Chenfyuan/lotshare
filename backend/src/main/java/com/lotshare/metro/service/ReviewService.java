@@ -2,6 +2,7 @@ package com.lotshare.metro.service;
 
 import com.lotshare.metro.domain.Review;
 import com.lotshare.metro.dto.ReviewCreateRequest;
+import com.lotshare.metro.dto.ReviewCountResponse;
 import com.lotshare.metro.dto.ReviewLikeRequest;
 import com.lotshare.metro.dto.ReviewReportRequest;
 import com.lotshare.metro.dto.ReviewResponse;
@@ -48,6 +49,21 @@ public class ReviewService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /**
+     * 按地点批量统计评论数量。
+     */
+    public List<ReviewCountResponse> countByLocations(List<String> locationIds) {
+        if (locationIds == null || locationIds.isEmpty()) {
+            return List.of();
+        }
+        return reviewRepository.countByLocationIds(
+                locationIds.stream()
+                        .filter(id -> id != null && !id.isBlank())
+                        .distinct()
+                        .toList()
+        );
     }
 
     /**

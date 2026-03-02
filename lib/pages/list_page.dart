@@ -565,43 +565,69 @@ class _ListPageState extends State<ListPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: Material(
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Row(
                 children: [
-                  if (_isLocating) ...[
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colorScheme.primary,
-                      ),
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ],
-                  const Spacer(),
-                  IconButton(
+                    child: Center(
+                      child: _isLocating
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: colorScheme.primary,
+                              ),
+                            )
+                          : Icon(
+                              Icons.my_location_rounded,
+                              size: 20,
+                              color: colorScheme.onPrimaryContainer,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _currentLocationLabel != null
+                          ? '${context.l10n.tr('label_current_location_prefix')}${_currentLocationLabel!}'
+                          : context.l10n.tr('label_default_location'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                          ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
                     onPressed: _isLocating
                         ? null
                         : () => _refreshLocations(showErrors: true),
-                    icon: const Icon(Icons.my_location),
                     tooltip: context.l10n.tr('label_refresh_location'),
+                    icon: const Icon(Icons.refresh_rounded),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                _currentLocationLabel != null
-                    ? '${context.l10n.tr('label_current_location_prefix')}${_currentLocationLabel!}'
-                    : context.l10n.tr('label_default_location'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                softWrap: true,
-              ),
-            ],
+            ),
           ),
         ),
         Expanded(

@@ -50,6 +50,40 @@ class ReviewService {
     }
   }
 
+  /// 批量获取多个地点的评论数量，用于列表卡片展示计数。
+  Future<ApiResponse<Map<String, int>>> getLocationReviewCounts(
+    List<String> locationIds,
+  ) async {
+    final normalized = locationIds
+        .where((id) => id.trim().isNotEmpty)
+        .map((id) => id.trim())
+        .toSet()
+        .toList();
+    if (normalized.isEmpty) {
+      return ApiResponse.success(<String, int>{}, message: '无可统计地点');
+    }
+    try {
+      final response = await _dio.get(
+        '/api/v1/reviews/counts',
+        queryParameters: {'locationIds': normalized},
+      );
+      final data = response.data;
+      final list = _extractList(data);
+      final result = <String, int>{};
+      for (final item in list) {
+        final locationId = item['locationId'] as String?;
+        final rawCount = item['count'];
+        if (locationId == null || locationId.isEmpty) continue;
+        result[locationId] = rawCount is num ? rawCount.toInt() : 0;
+      }
+      return ApiResponse.success(result, message: '获取评论数量成功');
+    } on DioException catch (e) {
+      return ApiResponse.error(_extractDioMessage(e, fallback: '获取评论数量失败'));
+    } catch (_) {
+      return ApiResponse.error('获取评论数量失败');
+    }
+  }
+
   /// 创建新的评论
   ///
   /// 参数:

@@ -1,5 +1,6 @@
 package com.lotshare.metro.controller;
 
+import com.lotshare.metro.dto.SubwayStationRestroomReviewRequest;
 import com.lotshare.metro.dto.SubwayStationRestroomRequest;
 import com.lotshare.metro.dto.SubwayStationRestroomResponse;
 import com.lotshare.metro.service.SubwayStationRestroomService;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -59,6 +61,20 @@ public class SubwayStationRestroomController {
       @Valid @RequestBody SubwayStationRestroomRequest request
   ) {
     return restroomService.update(cityCode, lineCode, stationCode, restroomId, request)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  /** 审核指定厕所记录。 */
+  @PatchMapping("/{restroomId}/review")
+  public ResponseEntity<SubwayStationRestroomResponse> review(
+      @PathVariable String cityCode,
+      @PathVariable String lineCode,
+      @PathVariable String stationCode,
+      @PathVariable Long restroomId,
+      @Valid @RequestBody SubwayStationRestroomReviewRequest request
+  ) {
+    return restroomService.review(cityCode, lineCode, stationCode, restroomId, request)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
