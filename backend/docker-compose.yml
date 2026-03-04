@@ -1,0 +1,48 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: lotshare-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: 123456
+      MARIADB_DATABASE: lotshare
+      MARIADB_USER: lotshare
+      MARIADB_PASSWORD: lotshare123
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mariadb-admin ping -h 127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD --silent
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lotshare-metro-backend:latest
+    container_name: lotshare-metro-backend
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: lotshare
+      DB_USERNAME: lotshare
+      DB_PASSWORD: lotshare123
+      SERVER_PORT: 8081
+    ports:
+      - "8081:8081"
+
+volumes:
+  mariadb_data:

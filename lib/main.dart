@@ -97,7 +97,7 @@ class _MyAppState extends State<MyApp> {
               }
 
               return MaterialApp(
-                title: 'LotShare',
+                title: '如厕宝',
                 locale: _themeController.locale,
                 supportedLocales: AppLocalizations.supportedLocales,
                 localizationsDelegates: const [

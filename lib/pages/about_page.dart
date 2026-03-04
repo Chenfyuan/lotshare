@@ -63,42 +63,22 @@ class AboutPage extends StatelessWidget {
           width: 100,
           height: 100,
           decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(22),
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: colorScheme.primary.withOpacity(0.3),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
+                color: colorScheme.primary.withValues(alpha: 0.22),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: colorScheme.onPrimaryContainer,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: 40,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.wc,
-                  color: colorScheme.primary,
-                  size: 24,
-                ),
-              ),
-            ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Image.asset(
+              'assets/app/app_icon.png',
+              fit: BoxFit.cover,
+            ),
           ),
         );
       },
@@ -108,13 +88,28 @@ class AboutPage extends StatelessWidget {
   Widget _buildAppName() {
     return Builder(
       builder: (context) {
-        return Text(
-          'LotShare',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.onBackground,
-          ),
+        final colorScheme = Theme.of(context).colorScheme;
+        return Column(
+          children: [
+            Text(
+              '如厕宝',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onBackground,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'LotShare',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         );
       },
     );
@@ -137,15 +132,17 @@ class AboutPage extends StatelessWidget {
   Widget _buildDescription() {
     return Builder(
       builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Text(
             context.l10n.tr('label_about_slogan'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.6,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: colorScheme.onSurface,
+              height: 1.55,
             ),
           ),
         );
@@ -304,6 +301,4 @@ class AboutPage extends StatelessWidget {
       ),
     );
   }
-
-
 }
